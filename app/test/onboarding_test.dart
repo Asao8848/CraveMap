@@ -70,14 +70,15 @@ void main() {
   });
 
   group('首次引导页', () {
-    testWidgets('先亮品牌 slogan，再要 Key；空的、形状不对的都不放行', (tester) async {
+    testWidgets('先亮完整品牌 slogan，再要 Key；空的、形状不对的都不放行', (tester) async {
       final submitted = <String>[];
       await _pumpOnboarding(tester, (String key) async {
         submitted.add(key);
       });
 
       expect(find.text('馋'), findsOneWidget);
-      expect(find.text('馋有回甘'), findsOneWidget);
+      expect(find.text('馋有回甘　席有余人'), findsOneWidget);
+      expect(find.text('馋有回甘'), findsNothing);
       expect(find.text('只记自己吃过的店，和当时那口馋。'), findsOneWidget);
       expect(find.text('配好你的高德 Key'), findsOneWidget);
       expect(find.byKey(_saveKey), findsOneWidget);
@@ -206,7 +207,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('馋有回甘'), findsOneWidget);
+      expect(find.text('馋有回甘　席有余人'), findsOneWidget);
       expect(find.byKey(_fieldKey), findsOneWidget);
       expect(find.byKey(const ValueKey<String>('nav-map')), findsNothing);
       expect(created, isEmpty);
@@ -219,7 +220,7 @@ void main() {
       expect(keys.value, _dummyKey);
       expect(created, <String>[_dummyKey]);
       expect(find.byKey(_fieldKey), findsNothing);
-      expect(find.text('馋有回甘'), findsNothing);
+      expect(find.text('馋有回甘　席有余人'), findsNothing);
       expect(find.text('地图要先说清一件事'), findsOneWidget);
       expect(provider.prepareCalls, 0);
       expect(provider.buildMapCalls, 0);
@@ -252,7 +253,7 @@ void main() {
 
       expect(created, <String>[_dummyKey]);
       expect(find.byKey(_fieldKey), findsNothing);
-      expect(find.text('馋有回甘'), findsNothing);
+      expect(find.text('馋有回甘　席有余人'), findsNothing);
       expect(find.text('今天，馋哪一口？'), findsOneWidget);
       expect(provider.prepareCalls, 1);
       expect(provider.buildMapCalls, greaterThanOrEqualTo(1));
@@ -275,7 +276,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(created, isEmpty);
-      expect(find.text('馋有回甘'), findsOneWidget);
+      expect(find.text('馋有回甘　席有余人'), findsOneWidget);
       expect(find.byKey(_fieldKey), findsOneWidget);
       expect(find.byKey(const ValueKey<String>('nav-map')), findsNothing);
     });

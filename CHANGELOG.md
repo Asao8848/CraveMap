@@ -2,6 +2,12 @@
 
 CraveMap（馋）从 `v0.1.0` 起按语义化版本记录，版本号只在 `app/pubspec.yaml` 维护。
 
+## [0.2.1] - 2026-12-18
+
+首次启动引导展示完整品牌 slogan「馋有回甘　席有余人」，修正上一版只显示前半句；高德 Key 的填写、只存本机与隐私同意流程不变。
+
+验证：`flutter analyze --no-pub` 无问题，`flutter test --no-pub` 70 条全过；Android 37 x86_64 模拟器清数据冷启实际读到整句，arm64 调试包 `versionName=0.2.1`、`versionCode=2004`。
+
 ## [0.2.0] - 2026-12-18
 
 把高德 Key 从打包期挪到第一次打开的引导里：填自己的 Key，才能进主界面。

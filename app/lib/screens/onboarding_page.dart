@@ -315,7 +315,8 @@ class _BrandLockup extends StatelessWidget {
         const Padding(
           padding: EdgeInsets.only(left: 4),
           child: Text(
-            '馋有回甘',
+            '馋有回甘　席有余人',
+            textAlign: TextAlign.center,
             style: TextStyle(
               fontFamily: kDisplayFont,
               fontSize: 23,
