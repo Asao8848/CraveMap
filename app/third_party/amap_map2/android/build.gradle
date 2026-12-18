@@ -1,0 +1,45 @@
+group 'com.amap.flutter.map2'
+version '1.0'
+
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.9.0'
+    }
+}
+
+rootProject.allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+apply plugin: 'com.android.library'
+
+android {
+    namespace = "com.amap.flutter.map2"
+    compileSdk 36
+
+    defaultConfig {
+        minSdk 21
+        consumerProguardFiles 'consumer-rules.pro'
+//        proguardFiles 'proguard-rules.pro'
+    }
+    lint {
+        disable 'InvalidPackage'
+    }
+}
+
+dependencies {
+    // 上游 1.0.5 锁在 11.2.000；2026-12-17 对齐高德官方仓库当前稳定版，
+    // 验证新 Key 的定位鉴权/网络错误是否来自旧版内置定位 SDK。
+    implementation 'com.amap.api:3dmap-location-search:11.3.100_loc11.3.101_sea9.8.1'
+    implementation 'androidx.annotation:annotation:1.9.1'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16'
+}

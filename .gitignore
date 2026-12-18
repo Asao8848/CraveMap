@@ -1,0 +1,30 @@
+# 版本库只收源码、配置模板、测试与文档；以下本机资料不进 Git。
+
+# 冻结归档、发布制品、构建缓存
+/archive/
+/artifacts/
+*.apk
+*.aab
+*.ipa
+/app/build/
+/app/.dart_tool/
+/app/.idea/
+*.iml
+
+# 旧版本地 Key、签名、环境变量与本机私有配置（当前 Key 由用户在应用内填写）
+**/amap.local.json
+key.properties
+*.jks
+*.keystore
+.env
+.env.*
+
+# 真实数据、日志、截图与临时文件
+*.db
+*.sqlite
+*.sqlite3
+*.log
+*.pyc
+__pycache__/
+Thumbs.db
+.DS_Store
