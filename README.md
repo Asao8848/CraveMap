@@ -52,4 +52,4 @@ arm64 调试包输出到 `app/build/app/outputs/flutter-apk/app-arm64-v8a-debug.
 
 ## 许可
 
-本仓库暂未附项目级开源许可证；公开可见不等于已授权复制、修改、再分发或商用。`app/third_party/amap_map2/` 与随附字体保留各自上游许可，使用前请一并阅读。
+本项目以 [MIT License](LICENSE) 发布。`app/third_party/amap_map2/` 与随附字体保留各自上游许可，使用前请一并阅读。
