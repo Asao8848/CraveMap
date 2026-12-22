@@ -3,10 +3,13 @@ import 'package:material_ui/material_ui.dart';
 import '../core/location_cache.dart';
 import '../core/map_consent_store.dart';
 import '../core/theme.dart';
+import '../data/backup_file_gateway.dart';
+import '../data/backup_service.dart';
 import '../data/dish_photo_store.dart';
 import '../data/shop_repository.dart';
 import '../map/map_provider.dart';
 import 'map_page.dart';
+import 'settings_page.dart';
 import 'shop_form_page.dart';
 import 'shop_list_page.dart';
 
@@ -21,6 +24,9 @@ class HomePage extends StatefulWidget {
     this.mapProvider,
     this.locationCache,
     this.photoStore,
+    this.backupService,
+    this.fileGateway,
+    this.onChangeKey,
   });
 
   final ShopStore store;
@@ -28,6 +34,9 @@ class HomePage extends StatefulWidget {
   final LocationCache? locationCache;
   final MapConsentStore consentStore;
   final DishPhotoStore? photoStore;
+  final BackupService? backupService;
+  final BackupFileGateway? fileGateway;
+  final Future<void> Function(String key)? onChangeKey;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -148,6 +157,31 @@ class _HomePageState extends State<HomePage> {
     if (mounted) setState(() => _dataVersion++);
   }
 
+  bool get _hasSettings =>
+      (widget.backupService != null && widget.fileGateway != null) ||
+      widget.onChangeKey != null;
+
+  Future<void> _openSettings() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => SettingsPage(
+          backupService: widget.backupService,
+          fileGateway: widget.fileGateway,
+          onChangeKey: widget.onChangeKey,
+          onRestored: _onBackupRestored,
+        ),
+      ),
+    );
+  }
+
+  /// 导入替换成功后，旧照片的解码缓存要丢掉，列表和地图按新记录重读。
+  void _onBackupRestored() {
+    final cache = PaintingBinding.instance.imageCache;
+    cache.clear();
+    cache.clearLiveImages();
+    if (mounted) setState(() => _dataVersion++);
+  }
+
   Future<void> _openCreate() async {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
@@ -201,6 +235,7 @@ class _HomePageState extends State<HomePage> {
       );
     }
     return MapPage(
+      key: ObjectKey(provider),
       store: widget.store,
       provider: provider,
       locationCache: widget.locationCache,
@@ -226,6 +261,7 @@ class _HomePageState extends State<HomePage> {
             onAdd: _openCreate,
             onChanged: _notifyDataChanged,
             reloadTick: _dataVersion,
+            onOpenSettings: _hasSettings ? _openSettings : null,
           ),
         ],
       ),

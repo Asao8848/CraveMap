@@ -9,21 +9,28 @@ CraveMap 的 Android 工程（Dart 包名 `food_map`，应用 ID `com.linwan.foo
 | `lib/main.dart` · `lib/onboarding_gate.dart` · `lib/app.dart` | 启动分流：读本机 Key，决定去首次引导还是主界面；再注入数据库、照片目录与地图 provider |
 | `lib/core/amap_key_store.dart` | 高德 Android Key 的本机存取（应用私有 SharedPreferences）与形状检查 |
 | `lib/core/theme.dart` | 暖纸色主题、霞鹜文楷与表单样式 |
-| `lib/data/` | 店铺／菜品模型、SQLite schema、仓库、照片落盘；不依赖 UI，也不依赖地图 SDK |
+| `lib/data/` | 店铺／菜品模型、SQLite schema、仓库、照片落盘、备份包读写与替换（`backup_service.dart`）、本地库（`local_shop_store.dart`）；不依赖 UI，也不依赖地图 SDK |
 | `lib/widgets/` | 店铺卡、评价标记、底部导航等 |
-| `lib/screens/` | 首次引导、地图首屏、录入／编辑表单、全部馋单等 |
+| `lib/screens/` | 首次引导、地图首屏、录入／编辑表单、全部馋单、设置页（`settings_page.dart`：导出／导入备份、更换 Key）等 |
 | `lib/map/` | 自定义地图接口与 `amap_map2` 实现（隐私同意、定位、Marker、回传店 id） |
 | `third_party/amap_map2/` | 锁定的 `amap_map2 1.0.5` 插件；仅做 Gradle 适配，见 [PATCHES.md](third_party/amap_map2/PATCHES.md) |
 | `assets/fonts/` · `assets/branding/` | LXGW WenKai Regular 与 OFL 许可；应用图标母稿 |
-| `test/` | 仓储、页面、地图坐标／授权、照片与首次引导等 70 条离线自动化测试 |
+| `test/` | 仓储、页面、地图坐标／授权、照片、首次引导、备份校验与恢复、更换 Key、正式签名配置守卫等 138 条离线自动化测试 |
 
-## 首次启动与自己的高德 Key
+## 自己的高德 Key：首装与更换
 
 - **首装必填**：打开先是暖色引导，露出应用图标、应用名「馋」与完整 slogan「馋有回甘　席有余人」。高德 Android Key 在这一页填，不能跳过；存进本机后才进主界面。
 - **Key 从哪里来**：到高德开放平台注册并完成个人开发者认证，创建应用后添加 Key，服务平台选「Android 平台」，绑定包名 `com.linwan.food_map` 和打包用的签名证书 SHA1。自己打的 debug 包填 debug 签名的 SHA1；Web 服务 Key 在地图上用不了。应用内也有折叠的申请步骤。
 - **校验到哪一步**：应用只查 Key 非空、去掉首尾空白后是 32 位十六进制字符；它是否真能出图、定位，要等高德 SDK 实际联网调用才知道。Key 可点眼睛图标核对，填错会在输入框下方直接提示。
-- **只留本机**：Key 存在应用私有 SharedPreferences（明文，不是系统级密钥库；它受包名与签名绑定，不是高德账号密码）。应用代码不把它写进日志、源码或构建参数；卸载或清除应用数据后需重填。当前只在首装填一次，没有应用内更换 Key 的入口；形状合法但实际不可用时，也需清应用数据回到引导。首次使用地图前的高德隐私同意仍单独征求，可以选「先不用地图」只用列表记账。
+- **只留本机**：Key 存在应用私有 SharedPreferences（明文，不是系统级密钥库；它受包名与签名绑定，不是高德账号密码）。应用代码不把它写进日志、源码或构建参数；卸载或清除应用数据后需重填。首次使用地图前的高德隐私同意仍单独征求，可以选「先不用地图」只用列表记账。
+- **设置页更换**：设置页的「高德地图 Key」可以重新填写。校验与首装一致：去掉首尾空白后须为 32 位十六进制字符；空、过短、过长、非十六进制或中间带空白都会被拒绝，旧 Key 保持不变。保存成功后重建地图并提示「换好了，地图会用新的 Key。」，不回引导，也不碰店铺、菜品、照片、数据库、备份或其它偏好。
 - **不进构建**：v0.2.0 起不从 `--dart-define` 或外部配置文件读 Key，出包不需要任何密钥文件；仓库不存 Key、APK 或真实位置数据。
+
+## 备份与换机
+
+- **导出**：设置页「导出备份」把数据库与照片目录打成 zip（含 `food_map.db` 与 `photos/`），经系统保存面板由用户选择存到哪里，应用没有独立分享入口。取消保存会提示「没保存，备份没导出。」且不留导出文件。备份不含高德 Key、隐私同意或其它偏好，全程不联网。
+- **导入**：设置页「从备份包导入」经系统文件选择器选中备份后，先在临时目录校验 zip 完整性与 CRC、数据库结构与完整性、外键和照片引用、路径是否越界等；通过后预览将导入的店／菜／照片数，用户确认「覆盖并导入」才替换当前记录。取消、校验失败或未确认都不动现有数据；替换前会把本机旧库留一份 `.bak`（再次导入时更新为那次替换前的旧库）。畸形、损坏或越界的包会给出明确提示。
+- **兼容**：Android 运行时由 sqflite 自动建的 `android_metadata` 表在导入校验中被精确容忍（结构、主键与行数都受限），其余未知、重复或畸形对象仍拒绝；导出格式不变，旧包可导入。
 
 ## 本地运行
 
@@ -38,6 +45,8 @@ flutter build apk --debug --split-per-abi --target-platform android-arm64 --no-p
 
 arm64 调试包位于 `build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk`。这只是调试构建，不是发布签名包。
 
+构建正式签名的 arm64-v8a release 包需先按[签名发布说明](android/签名发布说明.md)在仓库外准备 keystore，并配置本机 `android/key.properties`（已被忽略、不入库），再执行 `flutter build apk --release --split-per-abi --target-platform android-arm64 --no-pub`。缺配置时 release 构建明确报错并中止，不会回退 debug 签名；debug 构建不受影响。产物位于 `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`。
+
 - **非 ASCII 工程路径**：若仓库放在中文等非 ASCII 目录，`android/gradle.properties` 已设 `android.overridePathCheck=true` 显式放行；当前工程没有自编 NDK/CMake 原生库，以后若引入，需单独验证路径兼容。
 - **按 ABI 出包**：x86_64 模拟器请用 `--target-platform android-x64` 单独构建；不要把 arm64 包装进 x86_64 模拟器，再拿缺少 `libflutter.so` 当作业务错误。
-- **平台状态**：Android 是当前唯一维护和验证过的目标；iOS 与其他平台未完成，也未配置正式发布签名。
+- **平台状态**：Android 是当前唯一维护和验证过的目标；iOS 与其他平台未完成。

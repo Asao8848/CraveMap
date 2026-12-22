@@ -2,7 +2,7 @@ name: food_map
 description: "只记自己吃过的店和菜的个人美食地图。"
 publish_to: 'none'
 # 唯一版本源：semver+build。每次交付递增 build。
-version: 0.2.1+4
+version: 0.3.0+5
 
 environment:
   sdk: ^3.14.3
@@ -21,6 +21,8 @@ dependencies:
   amap_map2: 1.0.5
   image_picker: ^1.2.4
   path_provider: ^2.1.6
+  # 备份包的 ZIP 读写与 CRC 校验；纯 Dart，不走平台通道。
+  archive: ^4.7.1
 
 dependency_overrides:
   amap_map2:

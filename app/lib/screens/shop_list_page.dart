@@ -20,6 +20,7 @@ class ShopListPage extends StatefulWidget {
     this.photoStore,
     this.onAdd,
     this.onChanged,
+    this.onOpenSettings,
     this.reloadTick = 0,
   });
 
@@ -29,6 +30,7 @@ class ShopListPage extends StatefulWidget {
   final DishPhotoStore? photoStore;
   final VoidCallback? onAdd;
   final VoidCallback? onChanged;
+  final VoidCallback? onOpenSettings;
   final int reloadTick;
 
   @override
@@ -386,7 +388,26 @@ class _ShopListPageState extends State<ShopListPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Text('我的馋单', style: textTheme.headlineLarge),
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            '我的馋单',
+                            style: textTheme.headlineLarge,
+                          ),
+                        ),
+                        if (widget.onOpenSettings != null)
+                          IconButton(
+                            key: const ValueKey<String>('open-settings'),
+                            tooltip: '设置',
+                            icon: const Icon(
+                              Icons.settings_outlined,
+                              color: AppColors.textSecondary,
+                            ),
+                            onPressed: widget.onOpenSettings,
+                          ),
+                      ],
+                    ),
                     const SizedBox(height: 3),
                     Text(
                       hasShops

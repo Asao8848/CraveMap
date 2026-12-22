@@ -5,6 +5,8 @@ import 'core/amap_key_store.dart';
 import 'core/location_cache.dart';
 import 'core/map_consent_store.dart';
 import 'core/theme.dart';
+import 'data/backup_file_gateway.dart';
+import 'data/backup_service.dart';
 import 'data/dish_photo_store.dart';
 import 'data/shop_repository.dart';
 import 'map/map_provider.dart';
@@ -24,6 +26,8 @@ class AmapOnboardingGate extends StatefulWidget {
     this.consentStore,
     this.locationCache,
     this.photoStore,
+    this.backupService,
+    this.fileGateway,
   });
 
   final ShopStore store;
@@ -32,6 +36,8 @@ class AmapOnboardingGate extends StatefulWidget {
   final MapConsentStore? consentStore;
   final LocationCache? locationCache;
   final DishPhotoStore? photoStore;
+  final BackupService? backupService;
+  final BackupFileGateway? fileGateway;
 
   @override
   State<AmapOnboardingGate> createState() => _AmapOnboardingGateState();
@@ -73,6 +79,16 @@ class _AmapOnboardingGateState extends State<AmapOnboardingGate> {
     setState(() => _provider = provider);
   }
 
+  /// 应用内换 Key：先落盘，存成功了才换掉内存里的 provider。
+  /// 保存抛错时旧 Key 和旧 provider 都原样留着；同值也走一遍保存并重建。
+  Future<void> _changeKey(String key) async {
+    final normalized = normalizeAmapKey(key);
+    final provider = widget.createMapProvider(normalized);
+    await widget.keyStore.saveKey(normalized);
+    if (!mounted) return;
+    setState(() => _provider = provider);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) {
@@ -110,6 +126,9 @@ class _AmapOnboardingGateState extends State<AmapOnboardingGate> {
       consentStore: widget.consentStore,
       locationCache: widget.locationCache,
       photoStore: widget.photoStore,
+      backupService: widget.backupService,
+      fileGateway: widget.fileGateway,
+      onChangeKey: _changeKey,
     );
   }
 }
