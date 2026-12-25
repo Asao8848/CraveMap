@@ -24,7 +24,7 @@ CraveMap 的 Android 工程（Dart 包名 `food_map`，应用 ID `com.linwan.foo
 - **校验到哪一步**：应用只查 Key 非空、去掉首尾空白后是 32 位十六进制字符；它是否真能出图、定位，要等高德 SDK 实际联网调用才知道。Key 可点眼睛图标核对，填错会在输入框下方直接提示。
 - **只留本机**：Key 存在应用私有 SharedPreferences（明文，不是系统级密钥库；它受包名与签名绑定，不是高德账号密码）。应用代码不把它写进日志、源码或构建参数；卸载或清除应用数据后需重填。首次使用地图前的高德隐私同意仍单独征求，可以选「先不用地图」只用列表记账。
 - **设置页更换**：设置页的「高德地图 Key」可以重新填写。校验与首装一致：去掉首尾空白后须为 32 位十六进制字符；空、过短、过长、非十六进制或中间带空白都会被拒绝，旧 Key 保持不变。保存成功后重建地图并提示「换好了，地图会用新的 Key。」，不回引导，也不碰店铺、菜品、照片、数据库、备份或其它偏好。
-- **不进构建**：v0.2.0 起不从 `--dart-define` 或外部配置文件读 Key，出包不需要任何密钥文件；仓库不存 Key、APK 或真实位置数据。
+- **不进构建**：v0.2.0 起不从 `--dart-define` 或外部配置文件读 Key，出包不需要任何密钥文件；仓库源码树不存 Key、APK 或真实位置数据，正式签名安装包只挂在 GitHub Releases。
 
 ## 同席的人
 
@@ -51,7 +51,7 @@ flutter build apk --debug --split-per-abi --target-platform android-arm64 --no-p
 
 arm64 调试包位于 `build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk`。这只是调试构建，不是发布签名包。
 
-构建正式签名的 arm64-v8a release 包需先按[签名发布说明](android/签名发布说明.md)在仓库外准备 keystore，并配置本机 `android/key.properties`（已被忽略、不入库），再执行 `flutter build apk --release --split-per-abi --target-platform android-arm64 --no-pub`。缺配置时 release 构建明确报错并中止，不会回退 debug 签名；debug 构建不受影响。产物位于 `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`。
+构建正式签名的 arm64-v8a release 包需先按[签名发布说明](android/签名发布说明.md)在仓库外准备 keystore，并配置本机 `android/key.properties`（已被忽略、不入库），再执行 `flutter build apk --release --split-per-abi --target-platform android-arm64 --no-pub`。缺配置时 release 构建明确报错并中止，不会回退 debug 签名；debug 构建不受影响。产物位于 `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk`。自 v0.4.0 起，官方构建的正式签名 arm64 安装包作为 GitHub Releases 附件发布，不必自己出包。
 
 - **非 ASCII 工程路径**：若仓库放在中文等非 ASCII 目录，`android/gradle.properties` 已设 `android.overridePathCheck=true` 显式放行；当前工程没有自编 NDK/CMake 原生库，以后若引入，需单独验证路径兼容。
 - **按 ABI 出包**：x86_64 模拟器请用 `--target-platform android-x64` 单独构建；不要把 arm64 包装进 x86_64 模拟器，再拿缺少 `libflutter.so` 当作业务错误。
