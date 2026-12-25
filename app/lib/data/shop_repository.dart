@@ -54,12 +54,29 @@ class ShopRepository implements ShopStore {
       dishesByShop.putIfAbsent(shopId, () => <Dish>[]).add(Dish.fromRow(row));
     }
 
+    final companionRows = await _db.query(
+      'shop_companions',
+      columns: <String>['shop_id', 'name'],
+      orderBy: 'id ASC',
+    );
+    final companionsByShop = <int, List<String>>{};
+    for (final row in companionRows) {
+      final shopId = row['shop_id'] as int;
+      companionsByShop
+          .putIfAbsent(shopId, () => <String>[])
+          .add(row['name'] as String);
+    }
+
     return shopRows
         .map(
-          (row) => _shopFromRow(
-            row,
-            dishesByShop[row['id'] as int] ?? const <Dish>[],
-          ),
+          (row) {
+            final shopId = row['id'] as int;
+            return _shopFromRow(
+              row,
+              dishesByShop[shopId] ?? const <Dish>[],
+              companionsByShop[shopId] ?? const <String>[],
+            );
+          },
         )
         .toList(growable: false);
   }
@@ -79,9 +96,17 @@ class ShopRepository implements ShopStore {
       whereArgs: <Object?>[id],
       orderBy: 'id ASC',
     );
+    final companionRows = await _db.query(
+      'shop_companions',
+      columns: <String>['name'],
+      where: 'shop_id = ?',
+      whereArgs: <Object?>[id],
+      orderBy: 'id ASC',
+    );
     return _shopFromRow(
       shopRows.first,
       dishRows.map(Dish.fromRow).toList(growable: false),
+      companionRows.map((row) => row['name'] as String).toList(growable: false),
     );
   }
 
@@ -148,11 +173,28 @@ class ShopRepository implements ShopStore {
       dishesByShop.putIfAbsent(shopId, () => <Dish>[]).add(Dish.fromRow(row));
     }
 
+    final companionRows = await _db.query(
+      'shop_companions',
+      columns: <String>['shop_id', 'name'],
+      where: 'shop_id IN ($placeholders)',
+      whereArgs: ids,
+      orderBy: 'id ASC',
+    );
+    final companionsByShop = <int, List<String>>{};
+    for (final row in companionRows) {
+      final shopId = row['shop_id'] as int;
+      companionsByShop
+          .putIfAbsent(shopId, () => <String>[])
+          .add(row['name'] as String);
+    }
+
     final nearby = <NearbyShop>[];
     for (final row in shopRows) {
+      final shopId = row['id'] as int;
       final shop = _shopFromRow(
         row,
-        dishesByShop[row['id'] as int] ?? const <Dish>[],
+        dishesByShop[shopId] ?? const <Dish>[],
+        companionsByShop[shopId] ?? const <String>[],
       );
       final distance = distanceMeters(origin, LatLng(shop.lat!, shop.lng!));
       if (distance <= radiusMeters) {
@@ -194,6 +236,13 @@ class ShopRepository implements ShopStore {
           'created_at': now,
         });
       }
+      for (final companion in clean.companions) {
+        await txn.insert('shop_companions', <String, Object?>{
+          'shop_id': id,
+          'name': companion,
+          'created_at': now,
+        });
+      }
       return id;
     });
   }
@@ -225,6 +274,20 @@ class ShopRepository implements ShopStore {
       );
       if (changed == 0) {
         throw StateError('这家店已经不在库里了（id=$id）');
+      }
+
+      // 同席人按这次交来的整份名单重记：删掉、按原顺序写回，名字不攒旧账。
+      await txn.delete(
+        'shop_companions',
+        where: 'shop_id = ?',
+        whereArgs: <Object?>[id],
+      );
+      for (final companion in clean.companions) {
+        await txn.insert('shop_companions', <String, Object?>{
+          'shop_id': id,
+          'name': companion,
+          'created_at': now,
+        });
       }
 
       final existingRows = await txn.query(
@@ -320,6 +383,13 @@ class ShopRepository implements ShopStore {
       );
     }
 
+    final companions = <String>[];
+    for (final raw in shop.companions) {
+      final companion = raw.trim();
+      if (companion.isEmpty || companions.contains(companion)) continue;
+      companions.add(companion);
+    }
+
     return Shop(
       id: shop.id,
       name: name,
@@ -330,6 +400,7 @@ class ShopRepository implements ShopStore {
       verdict: shop.verdict,
       note: _nullable(shop.note),
       tablePhotoPath: _nullable(shop.tablePhotoPath),
+      companions: List<String>.unmodifiable(companions),
       dishes: List<Dish>.unmodifiable(dishes),
     );
   }
@@ -345,7 +416,11 @@ class ShopRepository implements ShopStore {
     return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
   }
 
-  static Shop _shopFromRow(Map<String, Object?> row, List<Dish> dishes) {
+  static Shop _shopFromRow(
+    Map<String, Object?> row,
+    List<Dish> dishes,
+    List<String> companions,
+  ) {
     return Shop(
       id: row['id'] as int?,
       name: row['name'] as String,
@@ -356,6 +431,7 @@ class ShopRepository implements ShopStore {
       verdict: row['verdict'] as int?,
       note: row['note'] as String?,
       tablePhotoPath: row['table_photo_path'] as String?,
+      companions: companions,
       dishes: dishes,
     );
   }

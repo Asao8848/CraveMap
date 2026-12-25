@@ -443,7 +443,7 @@ void main() {
       final info = await _inspectDbFile(extractedPath);
       expect(info.integrity, 'ok');
       expect(info.foreignKeyErrors, isEmpty);
-      expect(info.userVersion, 2);
+      expect(info.userVersion, 3);
       expect(
         await rawFileFingerprint(extractedPath),
         await rawLiveFingerprint(env),
@@ -487,7 +487,7 @@ void main() {
         archiveEntryBytes(archive)['food_map.db']!,
       );
       final raw = await readRawTables(extractedPath);
-      expect(raw['user_version'], 2);
+      expect(raw['user_version'], 3);
       final shopNames = (raw['shops'] as List)
           .map((row) => (row as Map)['name'])
           .toList();
@@ -584,7 +584,7 @@ void main() {
         reason: '导出库应与现役库逐字段逐时间戳一致',
       );
       final raw = await readRawTables(extractedPath);
-      expect(raw['user_version'], 2);
+      expect(raw['user_version'], 3);
       final shops = (raw['shops'] as List).cast<Map<String, Object?>>();
       expect(shops.map((row) => row['id']), <Object?>[7, 3]);
       final full = shops.first;
@@ -959,25 +959,25 @@ void main() {
       await _expectRejected(env, zip, msgIntegrity, before: snap);
     });
 
-    test('D1-I04 未来版本库（user_version=3）：拒绝，不降级硬灌', () async {
+    test('D1-I04 未来版本库（user_version=4）：拒绝，不降级硬灌', () async {
       final env = await _targetEnv(withBak: true);
       addTearDown(env.dispose);
       final snap = await _snapData(env);
 
       final future = await buildDbBytes(env, (db) async {
         await applyV2Schema(db);
-        await db.execute('PRAGMA user_version = 3');
-      }, label: 'future_v3');
+        await db.execute('PRAGMA user_version = 4');
+      }, label: 'future_v4');
       final ext = await _writeExtractedDb(env, future);
       expect((await _inspectDbFile(ext)).integrity, 'ok');
 
-      final zip = writeZipFile(env, 'future_v3.zip', <String, List<int>>{
+      final zip = writeZipFile(env, 'future_v4.zip', <String, List<int>>{
         'food_map.db': future,
       });
       await _expectRejected(env, zip, msgFutureVersion, before: snap);
     });
 
-    test('D1-I05 v1 旧库经隔离候选 onUpgrade 升到 v2 后导入成功，旧行保留', () async {
+    test('D1-I05 v1 旧库经隔离候选 onUpgrade 升到 v3 后导入成功，旧行保留', () async {
       final env = await _targetEnv();
       addTearDown(env.dispose);
       final oldRaw = await rawLiveFingerprint(env);
@@ -1024,7 +1024,7 @@ void main() {
       expect(treeManifest(env.tempRoot), isEmpty);
 
       final raw = await readRawTables(env.liveDbPath);
-      expect(raw['user_version'], 2);
+      expect(raw['user_version'], 3);
       final shops = (raw['shops'] as List).cast<Map<String, Object?>>();
       expect(shops.length, 1);
       expect(shops.single['id'], 55);
@@ -1050,7 +1050,7 @@ void main() {
       final info = await _inspectDbFile(env.liveDbPath);
       expect(info.integrity, 'ok');
       expect(info.foreignKeyErrors, isEmpty);
-      expect(info.userVersion, 2);
+      expect(info.userVersion, 3);
     });
 
     test('D1-I06 结构不对：缺表/缺列/类型错/缺索引/多对象/外键约束不对/版本 0', () async {
@@ -1118,6 +1118,100 @@ void main() {
         'food_map.db': orphanDb,
       });
       await _expectRejected(env, zip, msgForeignKey, before: snap);
+    });
+
+    test('N2 结构不对（同席人）：缺表/缺索引/缺列/类型错/外键不对/孤儿/空名均拒收', () async {
+      final env = await _targetEnv(withBak: true);
+      addTearDown(env.dispose);
+      final snap = await _snapData(env);
+
+      final cases = <String, Uint8List>{};
+      cases['missing_companions_table'] = await buildDbBytes(env, (db) async {
+        await applyV2Schema(db);
+        await db.execute('DROP TABLE shop_companions');
+      }, label: 'missing_companions_table');
+      cases['missing_companions_index'] = await buildDbBytes(env, (db) async {
+        await applyV2Schema(db);
+        await db.execute('DROP INDEX idx_shop_companions_shop_id');
+      }, label: 'missing_companions_index');
+      cases['missing_companions_column'] = await buildDbBytes(env, (db) async {
+        await applyV2Schema(db);
+        await db.execute('DROP TABLE shop_companions');
+        await db.execute('''
+          CREATE TABLE shop_companions (
+            id      INTEGER PRIMARY KEY AUTOINCREMENT,
+            shop_id INTEGER NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+            name    TEXT NOT NULL
+          )
+        ''');
+        await db.execute(
+          'CREATE INDEX idx_shop_companions_shop_id ON shop_companions(shop_id)',
+        );
+      }, label: 'missing_companions_column');
+      cases['wrong_companions_name_type'] = await buildDbBytes(env, (
+        db,
+      ) async {
+        await applyV2Schema(db);
+        await db.execute('DROP TABLE shop_companions');
+        await db.execute('''
+          CREATE TABLE shop_companions (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            shop_id    INTEGER NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+            name       INTEGER NOT NULL,
+            created_at INTEGER NOT NULL
+          )
+        ''');
+        await db.execute(
+          'CREATE INDEX idx_shop_companions_shop_id ON shop_companions(shop_id)',
+        );
+      }, label: 'wrong_companions_name_type');
+      cases['wrong_companions_fk'] = await buildDbBytes(env, (db) async {
+        await applyV2Schema(db);
+        await db.execute('DROP TABLE shop_companions');
+        await db.execute('''
+          CREATE TABLE shop_companions (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            shop_id    INTEGER NOT NULL REFERENCES shops(id),
+            name       TEXT NOT NULL,
+            created_at INTEGER NOT NULL
+          )
+        ''');
+        await db.execute(
+          'CREATE INDEX idx_shop_companions_shop_id ON shop_companions(shop_id)',
+        );
+      }, label: 'wrong_companions_fk');
+      cases['blank_companion_name'] = await buildDbBytes(env, (db) async {
+        await applyV2Schema(db);
+        await insertShopRows(
+          db,
+          id: 1,
+          name: '有空名同席人的店',
+          createdAt: 1,
+          updatedAt: 1,
+          companions: const <String>['   '],
+        );
+      }, label: 'blank_companion_name');
+      cases['orphan_companion'] = await buildDbBytes(env, (db) async {
+        await applyV2Schema(db);
+        await db.execute('PRAGMA foreign_keys = OFF');
+        await db.execute(
+          "INSERT INTO shop_companions (shop_id, name, created_at) "
+          "VALUES (999, '孤儿同席', 1)",
+        );
+      }, label: 'orphan_companion');
+
+      var index = 0;
+      for (final entry in cases.entries) {
+        final zip = writeZipFile(env, 'companions_schema_${index++}.zip', <String, List<int>>{
+          'food_map.db': entry.value,
+        });
+        await _expectRejected(
+          env,
+          zip,
+          entry.key == 'orphan_companion' ? msgForeignKey : msgSchema,
+          before: snap,
+        );
+      }
     });
 
     test('D1-I08 Zip Slip 与白名单外条目：整包拒绝，沙箱外零文件落地', () async {
@@ -1441,7 +1535,7 @@ void main() {
       expect(treeManifest(env.tempRoot), isEmpty);
       expect((await env.store.getShops()), isEmpty);
       final raw = await readRawTables(env.liveDbPath);
-      expect(raw['user_version'], 2);
+      expect(raw['user_version'], 3);
       expect(raw['shops'], isEmpty);
       expect(raw['dishes'], isEmpty);
       expect(await rawFileFingerprint(env.backupPath), oldRaw);
@@ -1692,14 +1786,14 @@ void main() {
       final bakInfo = await _inspectDbFile(target.backupPath);
       expect(bakInfo.integrity, 'ok');
       expect(bakInfo.foreignKeyErrors, isEmpty);
-      expect(bakInfo.userVersion, 2);
+      expect(bakInfo.userVersion, 3);
 
       // 现役库状态。
       expect(target.store.isOpen, isTrue);
       final info = await _inspectDbFile(target.liveDbPath);
       expect(info.integrity, 'ok');
       expect(info.foreignKeyErrors, isEmpty);
-      expect(info.userVersion, 2);
+      expect(info.userVersion, 3);
 
       // 关掉现役连接，用新开的 LocalShopStore 读回同一路径，数据与源一致。
       await target.rawStore.close();
@@ -2143,6 +2237,137 @@ void main() {
       expect(info.foreignKeyErrors, isEmpty);
       expect(treeManifest(target.tempRoot), isEmpty);
       await _expectNoStagingLeftovers(target);
+    });
+
+    test('N2 同席人往返保真：导出带 shop_companions，导入后读回与源一致', () async {
+      final source = await BackupEnv.create();
+      addTearDown(source.dispose);
+      await source.store.addShop(
+        const Shop(
+          name: '同席往返店',
+          lat: 31.2304,
+          lng: 121.4737,
+          category: '面馆',
+          verdict: 3,
+          note: '带同席人',
+          companions: <String>['老王', '小李', '阿敏'],
+          dishes: <Dish>[Dish(name: '招牌面', verdict: 2)],
+        ),
+      );
+      await source.store.addShop(
+        const Shop(
+          name: '没记同席人的店',
+          dishes: <Dish>[Dish(name: '小菜')],
+        ),
+      );
+      final expectedLogical = await liveFingerprint(source);
+      final expectedRaw = await rawLiveFingerprint(source);
+      final sourceRaw = await readRawTables(source.liveDbPath);
+      final rawCompanions =
+          (sourceRaw['shop_companions'] as List).cast<Map<String, Object?>>();
+      expect(
+        rawCompanions.map((row) => row['name']).toList(),
+        <Object?>['老王', '小李', '阿敏'],
+      );
+
+      final zipPath = await source.service.createExportArchive();
+      final target = await _targetEnv(withBak: true);
+      addTearDown(target.dispose);
+      final oldRaw = await rawLiveFingerprint(target);
+      final preview = await target.service.stageImport(zipPath);
+      expect(preview.shopCount, 2);
+      expect(preview.dishCount, 2);
+      expect(preview.photoCount, 0);
+
+      await target.service.commitImport(preview);
+      await BackupService.discardExportZip(zipPath);
+      expect(await liveFingerprint(target), expectedLogical);
+      expect(await rawLiveFingerprint(target), expectedRaw);
+      expect(await rawFileFingerprint(target.backupPath), oldRaw);
+      final info = await _inspectDbFile(target.liveDbPath);
+      expect(info.integrity, 'ok');
+      expect(info.foreignKeyErrors, isEmpty);
+      expect(info.userVersion, 3);
+
+      final shops = await target.store.getShops();
+      final byName = <String, Shop>{
+        for (final shop in shops) shop.name: shop,
+      };
+      expect(byName['同席往返店']!.companions, <String>['老王', '小李', '阿敏']);
+      expect(byName['没记同席人的店']!.companions, isEmpty);
+      expect(treeManifest(target.tempRoot), isEmpty);
+      await _expectNoStagingLeftovers(target);
+    });
+
+    test('N2 回归 AY-002/AY-003：Unicode 空白名、首尾空白名、同店重复名按畸形 v3 拒收', () async {
+      final env = await _targetEnv(withBak: true);
+      addTearDown(env.dispose);
+      final snap = await _snapData(env);
+
+      final badCases = <String, List<String>>{
+        'tab_blank': <String>['\t'],
+        'nbsp_blank': <String>['\u00A0'],
+        'ideographic_blank': <String>['\u3000'],
+        'mixed_blank': <String>[' \t\u3000 '],
+        'leading_trailing_space': <String>[' 老王 ', '小李 '],
+        'duplicate_same_shop': <String>['老王', '老王', '小李'],
+      };
+      var index = 0;
+      for (final entry in badCases.entries) {
+        final bytes = await buildDbBytes(env, (db) async {
+          await applyV2Schema(db);
+          await insertShopRows(
+            db,
+            id: 1,
+            name: '畸形同席人店',
+            createdAt: 1,
+            updatedAt: 1,
+            companions: entry.value,
+          );
+        }, label: 'companion_${entry.key}');
+        final zip = writeZipFile(
+          env,
+          'companion_names_${index++}.zip',
+          <String, List<int>>{'food_map.db': bytes},
+        );
+        await _expectRejected(env, zip, msgSchema, before: snap);
+      }
+    });
+
+    test('N2 回归 AY-003 边界：不同店同名同席人合法，预览放行后可弃置', () async {
+      final env = await _targetEnv(withBak: true);
+      addTearDown(env.dispose);
+      final snap = await _snapData(env);
+      final bytes = await buildDbBytes(env, (db) async {
+        await applyV2Schema(db);
+        await insertShopRows(
+          db,
+          id: 1,
+          name: '甲店',
+          createdAt: 1,
+          updatedAt: 1,
+          companions: const <String>['老王', '小李'],
+        );
+        await insertShopRows(
+          db,
+          id: 2,
+          name: '乙店',
+          createdAt: 2,
+          updatedAt: 2,
+          companions: const <String>['老王'],
+        );
+      }, label: 'companion_cross_shop_same_name');
+      final zip = writeZipFile(
+        env,
+        'companion_cross_shop.zip',
+        <String, List<int>>{'food_map.db': bytes},
+      );
+
+      final preview = await env.service.stageImport(zip);
+      expect(preview.shopCount, 2);
+      await env.service.discardImport(preview);
+      await _expectDataUnchanged(env, snap, reason: '弃置预览后现役数据不变');
+      expect(treeManifest(env.tempRoot), isEmpty);
     });
   });
 }

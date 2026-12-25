@@ -7,6 +7,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:food_map/data/backup_file_gateway.dart';
 import 'package:food_map/data/backup_service.dart';
+import 'package:food_map/data/db.dart';
 import 'package:food_map/data/local_shop_store.dart';
 import 'package:food_map/data/models.dart';
 
@@ -429,7 +430,7 @@ void main() {
       final liveInfo = await _inspectDbFile(target.liveDbPath);
       expect(liveInfo.integrity, 'ok');
       expect(liveInfo.foreignKeyErrors, isEmpty);
-      expect(liveInfo.userVersion, 2);
+      expect(liveInfo.userVersion, AppDatabase.schemaVersion);
       _expectStandardMetadata(
         await _readAndroidMetadata(target.liveDbPath),
         const <Object?>['zh_CN'],
@@ -512,7 +513,10 @@ void main() {
           reason: '${entry.key}: 提交后现役库应为空库',
         );
         final emptyRaw = await rawLiveFingerprint(env);
-        expect(emptyRaw, contains('"user_version":2'));
+        expect(
+          emptyRaw,
+          contains('"user_version":${AppDatabase.schemaVersion}'),
+        );
         expect(emptyRaw, contains('"shops":[]'));
         expect(emptyRaw, contains('"dishes":[]'));
         expect(emptyRaw, isNot(snap.raw));
@@ -528,7 +532,7 @@ void main() {
         final info = await _inspectDbFile(env.liveDbPath);
         expect(info.integrity, 'ok', reason: entry.key);
         expect(info.foreignKeyErrors, isEmpty, reason: entry.key);
-        expect(info.userVersion, 2, reason: entry.key);
+        expect(info.userVersion, AppDatabase.schemaVersion, reason: entry.key);
         _expectStandardMetadata(
           await _readAndroidMetadata(env.liveDbPath),
           <Object?>[for (final row in rows) row.single],
@@ -606,7 +610,7 @@ void main() {
       final info = await _inspectDbFile(env.liveDbPath);
       expect(info.integrity, 'ok');
       expect(info.foreignKeyErrors, isEmpty);
-      expect(info.userVersion, 2);
+      expect(info.userVersion, AppDatabase.schemaVersion);
     });
 
     test('带 android_metadata 的 v1 旧库经 v2 升级后导入成功，旧行与照片保留', () async {
@@ -672,7 +676,7 @@ void main() {
       await _expectNoStagingLeftovers(env);
 
       final raw = await readRawTables(env.liveDbPath);
-      expect(raw['user_version'], 2);
+      expect(raw['user_version'], AppDatabase.schemaVersion);
       final shops = (raw['shops'] as List).cast<Map<String, Object?>>();
       expect(shops.length, 1);
       expect(shops.single['id'], 55);
@@ -700,7 +704,7 @@ void main() {
       final info = await _inspectDbFile(env.liveDbPath);
       expect(info.integrity, 'ok');
       expect(info.foreignKeyErrors, isEmpty);
-      expect(info.userVersion, 2);
+      expect(info.userVersion, AppDatabase.schemaVersion);
       _expectStandardMetadata(
         await _readAndroidMetadata(env.liveDbPath),
         const <Object?>['zh_CN'],

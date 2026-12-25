@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../core/shop_filter.dart';
 import '../core/theme.dart';
 import '../data/dish_photo_store.dart';
 import '../data/models.dart';
@@ -32,6 +33,7 @@ class ShopCard extends StatelessWidget {
     final note = shop.note;
     final tablePhoto = photoStore?.localPath(shop.tablePhotoPath);
     final distance = distanceLabel;
+    final companions = normalizeCompanions(shop.companions);
 
     return Container(
       decoration: BoxDecoration(
@@ -124,6 +126,44 @@ class ShopCard extends StatelessWidget {
                         fontWeight: FontWeight.w500,
                       ),
                     ),
+                  ),
+                ],
+                if (companions.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[
+                      const Icon(
+                        Icons.people_alt_outlined,
+                        size: 15,
+                        color: AppColors.textSecondary,
+                      ),
+                      for (final companion in companions)
+                        Container(
+                          key: ValueKey<String>(
+                            'companion-tag-${shop.id}-$companion',
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.warmWash,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            companion,
+                            style: const TextStyle(
+                              color: Color(0xFF8A5A3B),
+                              fontSize: 12,
+                              height: 1.3,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ],
                 if (address != null) ...<Widget>[

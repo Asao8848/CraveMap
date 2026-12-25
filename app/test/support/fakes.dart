@@ -34,6 +34,7 @@ class MemoryShopStore implements ShopStore {
         verdict: shop.verdict,
         note: shop.note,
         tablePhotoPath: shop.tablePhotoPath,
+        companions: shop.companions,
         dishes: shop.dishes,
       ),
     );

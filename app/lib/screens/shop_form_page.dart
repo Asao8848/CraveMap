@@ -39,6 +39,8 @@ class _ShopFormPageState extends State<ShopFormPage> {
   late final TextEditingController _nameController;
   late final TextEditingController _addressController;
   late final TextEditingController _noteController;
+  final TextEditingController _companionController = TextEditingController();
+  final List<String> _companions = <String>[];
   final List<_DishDraft> _dishes = <_DishDraft>[];
   final List<_DishDraft> _retiredDishes = <_DishDraft>[];
   final Set<String> _stagedPhotos = <String>{};
@@ -64,6 +66,12 @@ class _ShopFormPageState extends State<ShopFormPage> {
     _noteController = TextEditingController(text: initial?.note ?? '');
     _verdict = initial?.verdict;
     _tablePhotoPath = initial?.tablePhotoPath;
+    for (final companion in initial?.companions ?? const <String>[]) {
+      final name = companion.trim();
+      if (name.isNotEmpty && !_companions.contains(name)) {
+        _companions.add(name);
+      }
+    }
     if (initial?.lat != null && initial?.lng != null) {
       _location = LatLng(initial!.lat!, initial.lng!);
     }
@@ -81,6 +89,7 @@ class _ShopFormPageState extends State<ShopFormPage> {
     _nameController.dispose();
     _addressController.dispose();
     _noteController.dispose();
+    _companionController.dispose();
     // 没保存就离开：清掉这次新复制进来的图，已经存过的旧图一张不动。
     if (_stagedPhotos.isNotEmpty) {
       unawaited(deleteDishPhotos(widget.photoStore, _stagedPhotos.toList()));
@@ -250,6 +259,31 @@ class _ShopFormPageState extends State<ShopFormPage> {
     setState(() => _location = null);
   }
 
+  /// 一次可以记几个人：顿号、逗号或半角逗号隔开，同一顿饭里同一个人只记一次。
+  void _addCompanionsFromInput() {
+    if (_saving) return;
+    final parts = _companionController.text.split(RegExp(r'[、,，]'));
+    if (parts.every((String part) => part.trim().isEmpty)) return;
+    _companionController.clear();
+    final next = <String>[..._companions];
+    for (final part in parts) {
+      final name = part.trim();
+      if (name.isEmpty || next.contains(name)) continue;
+      next.add(name);
+    }
+    if (next.length == _companions.length) return;
+    setState(() {
+      _companions
+        ..clear()
+        ..addAll(next);
+    });
+  }
+
+  void _removeCompanion(String name) {
+    if (_saving) return;
+    setState(() => _companions.remove(name));
+  }
+
   Future<void> _save() async {
     if (_saving) return;
     final valid = _formKey.currentState?.validate() ?? false;
@@ -262,6 +296,13 @@ class _ShopFormPageState extends State<ShopFormPage> {
         if (dish.photoPath != null) dish.photoPath!,
       if (initial?.tablePhotoPath != null) initial!.tablePhotoPath!,
     };
+    // 输入框里刚敲完、还没来得及点「加上」的名字，一并算进这次保存。
+    final companions = <String>[..._companions];
+    for (final part in _companionController.text.split(RegExp(r'[、,，]'))) {
+      final name = part.trim();
+      if (name.isEmpty || companions.contains(name)) continue;
+      companions.add(name);
+    }
     final shop = Shop(
       id: initial?.id,
       name: _nameController.text,
@@ -272,6 +313,7 @@ class _ShopFormPageState extends State<ShopFormPage> {
       verdict: _verdict,
       note: _noteController.text,
       tablePhotoPath: _tablePhotoPath,
+      companions: companions,
       dishes: <Dish>[
         for (final draft in _dishes)
           Dish(
@@ -475,6 +517,71 @@ class _ShopFormPageState extends State<ShopFormPage> {
                   onPick: _pickTablePhoto,
                   onRemove: _removeTablePhoto,
                 ),
+                _SectionHeading(
+                  title: '那天和谁',
+                  hint: '选填；名字只留在这台手机里，之后能按人翻出和他吃过的。',
+                ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Expanded(
+                      child: TextFormField(
+                        key: const ValueKey<String>('shop-companion-input'),
+                        controller: _companionController,
+                        enabled: !_saving,
+                        textInputAction: TextInputAction.done,
+                        onFieldSubmitted: (_) => _addCompanionsFromInput(),
+                        decoration: warmInputDecoration(
+                          label: '同席的人（选填）',
+                          hint: '名字，几个人用顿号隔开',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: OutlinedButton(
+                        key: const ValueKey<String>('add-companion-button'),
+                        onPressed: _saving ? null : _addCompanionsFromInput,
+                        style: _photoOutlineStyle(),
+                        child: const Text('加上'),
+                      ),
+                    ),
+                  ],
+                ),
+                if (_companions.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 7,
+                    runSpacing: 7,
+                    children: <Widget>[
+                      for (final companion in _companions)
+                        InputChip(
+                          key: ValueKey<String>('companion-chip-$companion'),
+                          label: Text(companion),
+                          onDeleted: _saving
+                              ? null
+                              : () => _removeCompanion(companion),
+                          backgroundColor: AppColors.warmWash,
+                          side: const BorderSide(color: AppColors.border),
+                          labelStyle: const TextStyle(
+                            color: AppColors.textPrimary,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                          ),
+                          deleteIcon: const Icon(
+                            Icons.close_rounded,
+                            size: 16,
+                            color: AppColors.textSecondary,
+                          ),
+                          visualDensity: const VisualDensity(
+                            horizontal: -1,
+                            vertical: -2,
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
                 _SectionHeading(
                   title: '那天的记忆',
                   hint: '那天等了多久、聊了什么、后来还记得什么，随手写给自己看。',

@@ -69,11 +69,15 @@ class _ShopListPageState extends State<ShopListPage> {
       if (!mounted) return;
       var next = _filters;
       final categories = shopCategories(shops);
+      final companions = shopCompanions(shops);
       if (shops.isEmpty) {
         _searchController.clear();
         next = const ShopFilters();
       } else if (next.category != null && !categories.contains(next.category)) {
         next = next.withCategory(null);
+      }
+      if (next.companion != null && !companions.contains(next.companion)) {
+        next = next.withCompanion(null);
       }
       setState(() {
         _shops = shops;
@@ -209,7 +213,7 @@ class _ShopListPageState extends State<ShopListPage> {
     );
   }
 
-  Widget _filterPanel(List<String> categories) {
+  Widget _filterPanel(List<String> categories, List<String> companions) {
     return Container(
       key: const ValueKey<String>('shop-filter-panel'),
       margin: const EdgeInsets.fromLTRB(18, 4, 18, 10),
@@ -330,6 +334,55 @@ class _ShopListPageState extends State<ShopListPage> {
               ],
             ),
           ],
+          if (companions.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 11),
+            const Text(
+              '同席的人',
+              style: TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 7),
+            Wrap(
+              spacing: 3,
+              runSpacing: 6,
+              children: <Widget>[
+                _chip(
+                  key: const ValueKey<String>('filter-companion-all'),
+                  label: '全部',
+                  selected: _filters.companion == null,
+                  onTap: () => setState(
+                    () => _filters = _filters.withCompanion(null),
+                  ),
+                ),
+                for (final companion in companions)
+                  _chip(
+                    key: ValueKey<String>('filter-companion-$companion'),
+                    label: companion,
+                    selected: _filters.companion == companion,
+                    onTap: () => setState(
+                      () => _filters = _filters.withCompanion(
+                        _filters.companion == companion ? null : companion,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            if (_filters.companion != null) ...<Widget>[
+              const SizedBox(height: 7),
+              Text(
+                '和 ${_filters.companion} 吃过 '
+                '${mealsWithCompanion(_shops ?? const <Shop>[], _filters.companion!)} 顿',
+                key: const ValueKey<String>('companion-meal-count'),
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 12.5,
+                ),
+              ),
+            ],
+          ],
           if (_filters.isActive) ...<Widget>[
             const SizedBox(height: 9),
             Row(
@@ -369,6 +422,7 @@ class _ShopListPageState extends State<ShopListPage> {
     final shops = _shops;
     final hasShops = shops != null && shops.isNotEmpty;
     final categories = shopCategories(shops ?? const <Shop>[]);
+    final companions = shopCompanions(shops ?? const <Shop>[]);
     final visible = applyShopFilters(shops ?? const <Shop>[], _filters);
     final filtering = hasShops && _filters.isActive;
 
@@ -439,7 +493,7 @@ class _ShopListPageState extends State<ShopListPage> {
                 child: _EmptyState(onAdd: widget.onAdd ?? () => _openEditor()),
               )
             else ...<Widget>[
-              SliverToBoxAdapter(child: _filterPanel(categories)),
+              SliverToBoxAdapter(child: _filterPanel(categories, companions)),
               if (visible.isEmpty)
                 SliverFillRemaining(
                   hasScrollBody: false,

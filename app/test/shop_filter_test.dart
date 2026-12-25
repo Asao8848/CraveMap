@@ -97,4 +97,152 @@ void main() {
     expect(shopCategories(const <Shop>[]), isEmpty);
     expect(shopCategories(const <Shop>[Shop(name: '小摊')]), isEmpty);
   });
+
+  test('N2 同席人精确筛，可与菜系、评价、关键词叠加', () {
+    const withCompanions = <Shop>[
+      Shop(
+        id: 1,
+        name: '巷口牛肉面',
+        category: '面馆',
+        verdict: 3,
+        note: '和老王常来',
+        companions: <String>['老王', '小李'],
+        dishes: <Dish>[Dish(name: '红烧牛肉面')],
+      ),
+      Shop(
+        id: 2,
+        name: '街角咖啡',
+        category: '咖啡馆',
+        verdict: 2,
+        companions: <String>['小李'],
+        dishes: <Dish>[Dish(name: '燕麦拿铁')],
+      ),
+      Shop(
+        id: 3,
+        name: '老城烧烤',
+        category: '烧烤',
+        verdict: 0,
+        companions: <String>['老王'],
+        dishes: <Dish>[Dish(name: '烤茄子')],
+      ),
+      Shop(id: 4, name: '没记同席人的小摊'),
+    ];
+
+    const byOldWang = ShopFilters(companion: '老王');
+    expect(byOldWang.isActive, isTrue);
+    expect(_ids(applyShopFilters(withCompanions, byOldWang)), <int?>[1, 3]);
+    expect(
+      _ids(applyShopFilters(withCompanions, const ShopFilters(companion: ' 老王 '))),
+      <int?>[1, 3],
+    );
+    expect(
+      applyShopFilters(withCompanions, const ShopFilters(companion: '老')),
+      isEmpty,
+    );
+    expect(
+      _ids(
+        applyShopFilters(
+          withCompanions,
+          const ShopFilters(companion: '小李', category: '咖啡馆'),
+        ),
+      ),
+      <int?>[2],
+    );
+    expect(
+      _ids(
+        applyShopFilters(
+          withCompanions,
+          const ShopFilters(companion: '老王', verdict: 3, query: '牛肉'),
+        ),
+      ),
+      <int?>[1],
+    );
+    expect(
+      _ids(
+        applyShopFilters(
+          withCompanions,
+          const ShopFilters(query: '小李'),
+        ),
+      ),
+      isEmpty,
+      reason: '关键词不搜同席人，旧口径不变',
+    );
+    expect(
+      _ids(
+        applyShopFilters(
+          withCompanions,
+          const ShopFilters(companion: '老王').withCompanion(null),
+        ),
+      ),
+      <int?>[1, 2, 3, 4],
+    );
+    expect(
+      _ids(
+        applyShopFilters(
+          withCompanions,
+          const ShopFilters(verdict: 3).withCompanion('小李'),
+        ),
+      ),
+      <int?>[1],
+    );
+  });
+
+  test('N2 同席人列表去重排序，顿数按店计', () {
+    const withCompanions = <Shop>[
+      Shop(
+        id: 1,
+        name: '面馆',
+        companions: <String>[' 老王 ', '小李', '老王', '  '],
+        dishes: <Dish>[Dish(name: '面一'), Dish(name: '面二')],
+      ),
+      Shop(id: 2, name: '咖啡', companions: <String>['小李', '阿敏']),
+      Shop(id: 3, name: '小摊', companions: <String>['阿敏']),
+    ];
+
+    expect(shopCompanions(withCompanions), <String>['小李', '老王', '阿敏']);
+    expect(shopCompanions(_shops), isEmpty);
+    expect(shopCompanions(const <Shop>[]), isEmpty);
+    expect(mealsWithCompanion(withCompanions, '老王'), 1);
+    expect(mealsWithCompanion(withCompanions, '小李'), 2);
+    expect(mealsWithCompanion(withCompanions, ' 小李 '), 2);
+    expect(mealsWithCompanion(withCompanions, '阿敏'), 2);
+    expect(mealsWithCompanion(withCompanions, '老'), 0);
+    expect(mealsWithCompanion(withCompanions, '  '), 0);
+  });
+
+  test('N2 回归 AY-002/AY-003：脏同席人数据下 chip、筛选、计数同一归一化口径', () {
+    const dirty = <Shop>[
+      Shop(
+        id: 1,
+        name: '面馆',
+        companions: <String>[' 老王 ', '小李', '老王', '\t', '小李\u3000'],
+        dishes: <Dish>[Dish(name: '面一')],
+      ),
+      Shop(id: 2, name: '咖啡', companions: <String>['老王']),
+      Shop(id: 3, name: '小摊', companions: <String>['\t', '\u00A0', '\u3000']),
+    ];
+
+    expect(
+      normalizeCompanions(const <String>[' 老王 ', '小李', '老王', '\t', '小李\u3000']),
+      <String>['老王', '小李'],
+    );
+    expect(normalizeCompanions(const <String>['\t', '\u00A0', '\u3000']), isEmpty);
+    expect(shopCompanions(dirty), <String>['小李', '老王']);
+    for (final chip in shopCompanions(dirty)) {
+      final hit = applyShopFilters(dirty, ShopFilters(companion: chip));
+      expect(hit, isNotEmpty, reason: 'chip「$chip」必须筛得到自己');
+      expect(mealsWithCompanion(dirty, chip), hit.length);
+    }
+    expect(
+      _ids(applyShopFilters(dirty, const ShopFilters(companion: '老王'))),
+      <int?>[1, 2],
+    );
+    expect(
+      _ids(applyShopFilters(dirty, const ShopFilters(companion: ' 老王 '))),
+      <int?>[1, 2],
+    );
+    expect(mealsWithCompanion(dirty, '老王'), 2);
+    expect(mealsWithCompanion(dirty, '小李'), 1);
+    expect(mealsWithCompanion(dirty, '\t'), 0);
+  });
 }

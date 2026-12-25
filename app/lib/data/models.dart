@@ -51,6 +51,7 @@ class Shop {
     this.verdict,
     this.note,
     this.tablePhotoPath,
+    this.companions = const <String>[],
     this.dishes = const <Dish>[],
   });
 
@@ -67,5 +68,8 @@ class Shop {
 
   /// 整顿饭的一张选填同席照，同样只存 `photos/…` 相对路径。
   final String? tablePhotoPath;
+
+  /// 那天和谁吃的，去重保序；只留在这台手机里，不进席帖。
+  final List<String> companions;
   final List<Dish> dishes;
 }

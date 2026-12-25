@@ -402,6 +402,7 @@ Map<String, Object?> shopToJson(Shop shop) => <String, Object?>{
   'verdict': shop.verdict,
   'note': shop.note,
   'tablePhotoPath': shop.tablePhotoPath,
+  'companions': shop.companions,
   'dishes': <Map<String, Object?>>[
     for (final dish in shop.dishes)
       <String, Object?>{
@@ -438,7 +439,7 @@ Future<Map<String, Object?>> readRawTables(String dbPath) async {
     };
     final tables =
         (await db.rawQuery(
-          "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('shops', 'dishes') ORDER BY name",
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('shops', 'dishes', 'shop_companions') ORDER BY name",
         )).map((row) => row['name'] as String).toList();
     for (final table in tables) {
       final order = table == 'shops' ? 'updated_at DESC, id DESC' : 'id ASC';
@@ -659,7 +660,7 @@ Future<Uint8List> buildDbBytes(
   return bytes;
 }
 
-/// 按 AppDatabase 的真实建库 SQL 建 v2 结构并写 user_version=2。
+/// 按 AppDatabase 的真实建库 SQL 建当前版本结构并写 user_version。
 Future<void> applyV2Schema(Database db) async {
   await AppDatabase.createSchema(db, AppDatabase.schemaVersion);
   await db.execute('PRAGMA user_version = ${AppDatabase.schemaVersion}');
@@ -709,6 +710,7 @@ Future<void> insertShopRows(
   int? verdict,
   String? note,
   String? tablePhotoPath,
+  List<String> companions = const <String>[],
   required int createdAt,
   required int updatedAt,
   List<Map<String, Object?>> dishes = const <Map<String, Object?>>[],
@@ -734,6 +736,13 @@ Future<void> insertShopRows(
       'note': dish['note'],
       'photo_path': dish['photo_path'],
       'created_at': dish['created_at'] ?? createdAt,
+    });
+  }
+  for (final companion in companions) {
+    await db.insert('shop_companions', <String, Object?>{
+      'shop_id': id,
+      'name': companion,
+      'created_at': createdAt,
     });
   }
 }

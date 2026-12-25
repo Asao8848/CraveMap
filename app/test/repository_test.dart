@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'package:food_map/core/geo.dart';
 import 'package:food_map/data/db.dart';
 import 'package:food_map/data/models.dart';
 import 'package:food_map/data/shop_repository.dart';
@@ -28,18 +29,20 @@ void main() {
 
   test('新建库包含 shops、dishes、同席照列和索引，且外键开启', () async {
     final tables = await db.rawQuery(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('shops', 'dishes') ORDER BY name",
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('shops', 'dishes', 'shop_companions') ORDER BY name",
     );
     expect(tables.map((row) => row['name']).toList(), <String>[
       'dishes',
+      'shop_companions',
       'shops',
     ]);
 
     final indexes = await db.rawQuery(
-      "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('idx_shops_lat_lng', 'idx_dishes_shop_id') ORDER BY name",
+      "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('idx_shops_lat_lng', 'idx_dishes_shop_id', 'idx_shop_companions_shop_id') ORDER BY name",
     );
     expect(indexes.map((row) => row['name']).toList(), <String>[
       'idx_dishes_shop_id',
+      'idx_shop_companions_shop_id',
       'idx_shops_lat_lng',
     ]);
     final foreignKeys = await db.rawQuery('PRAGMA foreign_keys');
@@ -316,7 +319,7 @@ void main() {
         path: dbPath,
         factory: databaseFactoryFfi,
       );
-      expect(await upgraded.getVersion(), 2);
+      expect(await upgraded.getVersion(), AppDatabase.schemaVersion);
       final repo = ShopRepository(upgraded);
       final before = (await repo.getShop(oldId))!;
       expect(before.name, '旧馆子');
@@ -327,6 +330,7 @@ void main() {
       expect(before.verdict, 3);
       expect(before.note, '搬店前常去');
       expect(before.tablePhotoPath, isNull);
+      expect(before.companions, isEmpty);
       expect(before.dishes, hasLength(1));
       expect(before.dishes.single.id, isNotNull);
       expect(before.dishes.single.name, '招牌面');
@@ -458,6 +462,183 @@ void main() {
     } finally {
       if (first != null) await first.close();
       if (second != null) await second.close();
+      await tempDir.delete(recursive: true);
+    }
+  });
+
+  test('N2 同席人：新增去重保序，读回/附近/更新/级联删除都一致', () async {
+    final id = await repo.addShop(
+      const Shop(
+        name: '同席面馆',
+        lat: 31.2304,
+        lng: 121.4737,
+        companions: <String>[' 老王 ', '小李', '', '  ', '老王', '小李', '阿敏'],
+        dishes: <Dish>[Dish(name: '拌面')],
+      ),
+    );
+
+    final added = (await repo.getShop(id))!;
+    expect(added.companions, <String>['老王', '小李', '阿敏']);
+    expect(
+      (await repo.getShops()).single.companions,
+      <String>['老王', '小李', '阿敏'],
+    );
+    final nearby = await repo.getNearbyShops(
+      origin: const LatLng(31.2304, 121.4737),
+      radiusMeters: 100,
+    );
+    expect(nearby.single.shop.companions, <String>['老王', '小李', '阿敏']);
+
+    await repo.updateShop(
+      Shop(
+        id: id,
+        name: '同席面馆',
+        lat: 31.2304,
+        lng: 121.4737,
+        companions: const <String>[' 小李 ', '新朋友', '小李'],
+        dishes: added.dishes,
+      ),
+    );
+    final updated = (await repo.getShop(id))!;
+    expect(updated.companions, <String>['小李', '新朋友']);
+    expect(await db.query('shop_companions'), hasLength(2));
+
+    await repo.deleteShop(id);
+    expect(await db.query('shop_companions'), isEmpty);
+  });
+
+  test('N2 不填同席人：默认为空列表，旧行为不变', () async {
+    final id = await repo.addShop(const Shop(name: '不带人的店'));
+    final shop = (await repo.getShop(id))!;
+    expect(shop.companions, isEmpty);
+    expect(await db.query('shop_companions'), isEmpty);
+  });
+
+  test('N2 v2 旧库原位升到 v3：旧店旧菜保留，同席人可写可读', () async {
+    final tempDir = await Directory.systemTemp.createTemp('food_map_v2_v3_');
+    final dbPath = p.join(tempDir.path, 'food_map.db');
+    Database? old;
+    Database? upgraded;
+    try {
+      old = await databaseFactoryFfi.openDatabase(
+        dbPath,
+        options: OpenDatabaseOptions(
+          version: 2,
+          onCreate: (db, version) async {
+            await db.execute('''
+              CREATE TABLE shops (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                name       TEXT    NOT NULL,
+                lat        REAL,
+                lng        REAL,
+                address    TEXT,
+                category   TEXT,
+                verdict    INTEGER CHECK (verdict IS NULL OR verdict BETWEEN 0 AND 3),
+                note       TEXT,
+                table_photo_path TEXT,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+              )
+            ''');
+            await db.execute(
+              'CREATE INDEX idx_shops_lat_lng ON shops(lat, lng)',
+            );
+            await db.execute('''
+              CREATE TABLE dishes (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                shop_id    INTEGER NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+                name       TEXT    NOT NULL,
+                verdict    INTEGER CHECK (verdict IS NULL OR verdict BETWEEN 0 AND 3),
+                note       TEXT,
+                photo_path TEXT,
+                created_at INTEGER NOT NULL
+              )
+            ''');
+            await db.execute(
+              'CREATE INDEX idx_dishes_shop_id ON dishes(shop_id)',
+            );
+          },
+        ),
+      );
+      final oldId = await old.insert('shops', <String, Object?>{
+        'name': '旧版店',
+        'lat': 31.2304,
+        'lng': 121.4737,
+        'address': '旧版路 1 号',
+        'category': '面馆',
+        'verdict': 2,
+        'note': '旧版备注',
+        'table_photo_path': 'photos/old_table.jpg',
+        'created_at': 100,
+        'updated_at': 100,
+      });
+      await old.insert('dishes', <String, Object?>{
+        'shop_id': oldId,
+        'name': '旧版菜',
+        'verdict': 3,
+        'note': '旧版菜备注',
+        'photo_path': 'photos/old_dish.jpg',
+        'created_at': 100,
+      });
+      await old.close();
+      old = null;
+
+      upgraded = await AppDatabase.open(
+        path: dbPath,
+        factory: databaseFactoryFfi,
+      );
+      expect(await upgraded.getVersion(), 3);
+      final companionTables = await upgraded.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'shop_companions'",
+      );
+      expect(companionTables, hasLength(1));
+      final companionIndexes = await upgraded.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_shop_companions_shop_id'",
+      );
+      expect(companionIndexes, hasLength(1));
+
+      final migrated = (await ShopRepository(upgraded).getShop(oldId))!;
+      expect(migrated.name, '旧版店');
+      expect(migrated.address, '旧版路 1 号');
+      expect(migrated.verdict, 2);
+      expect(migrated.note, '旧版备注');
+      expect(migrated.tablePhotoPath, 'photos/old_table.jpg');
+      expect(migrated.dishes.single.name, '旧版菜');
+      expect(migrated.dishes.single.photoPath, 'photos/old_dish.jpg');
+      expect(migrated.companions, isEmpty);
+
+      await ShopRepository(upgraded).updateShop(
+        Shop(
+          id: oldId,
+          name: migrated.name,
+          lat: migrated.lat,
+          lng: migrated.lng,
+          address: migrated.address,
+          category: migrated.category,
+          verdict: migrated.verdict,
+          note: migrated.note,
+          tablePhotoPath: migrated.tablePhotoPath,
+          companions: const <String>['旧友', '旧邻'],
+          dishes: migrated.dishes,
+        ),
+      );
+      await upgraded.close();
+      upgraded = null;
+
+      upgraded = await AppDatabase.open(
+        path: dbPath,
+        factory: databaseFactoryFfi,
+      );
+      final reread = (await ShopRepository(upgraded).getShop(oldId))!;
+      expect(reread.companions, <String>['旧友', '旧邻']);
+      expect(reread.tablePhotoPath, 'photos/old_table.jpg');
+      expect(reread.dishes.single.name, '旧版菜');
+
+      await upgraded.delete('shops', where: 'id = ?', whereArgs: <Object?>[oldId]);
+      expect(await upgraded.query('shop_companions'), isEmpty);
+    } finally {
+      if (old != null) await old.close();
+      if (upgraded != null) await upgraded.close();
       await tempDir.delete(recursive: true);
     }
   });

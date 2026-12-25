@@ -428,7 +428,7 @@ class BackupService {
     return null;
   }
 
-  /// 只读探针看完整性、版本；需要时在隔离候选上让 [AppDatabase.open] 把 v1 升到 v2，
+  /// 只读探针看完整性、版本；需要时在隔离候选上让 [AppDatabase.open] 把旧库升到当前版本，
   /// 然后逐项核对结构、外键、照片引用，最后把候选库落成干净的单文件。
   Future<BackupPreview> _inspectCandidate(
     String rootPath,
@@ -470,7 +470,7 @@ class BackupService {
     Database? candidate;
     try {
       try {
-        // v1：onUpgrade 在隔离候选上补列并升到 v2；v2：直接打开。
+        // v1/v2：onUpgrade 在隔离候选上补列建表并升到 v3；v3：直接打开。
         candidate = await AppDatabase.open(path: rootDb, factory: factory);
       } catch (_) {
         throw const BackupException(_msgSchema);
@@ -486,12 +486,21 @@ class BackupService {
       await _checkColumns(candidate, 'shops', _shopColumns);
       await _checkColumns(candidate, 'dishes', _dishColumns);
       await _checkDishForeignKey(candidate);
+      await _checkColumns(candidate, 'shop_companions', _companionColumns);
+      await _checkCompanionForeignKey(candidate);
 
       final orphans = await _scalar(
         candidate,
         'SELECT COUNT(*) FROM dishes WHERE shop_id NOT IN (SELECT id FROM shops)',
       );
       if (orphans != 0) throw const BackupException(_msgForeignKey);
+      final companionOrphans = await _scalar(
+        candidate,
+        'SELECT COUNT(*) FROM shop_companions '
+        'WHERE shop_id NOT IN (SELECT id FROM shops)',
+      );
+      if (companionOrphans != 0) throw const BackupException(_msgForeignKey);
+      await _checkCompanionNames(candidate);
 
       final shopCount = await _scalar(candidate, 'SELECT COUNT(*) FROM shops');
       final dishCount = await _scalar(candidate, 'SELECT COUNT(*) FROM dishes');
@@ -564,6 +573,8 @@ class BackupService {
       'index|idx_shops_lat_lng|shops',
       'table|dishes|dishes',
       'index|idx_dishes_shop_id|dishes',
+      'table|shop_companions|shop_companions',
+      'index|idx_shop_companions_shop_id|shop_companions',
     };
     const androidMetadata = 'table|android_metadata|android_metadata';
     if (rows.length < expected.length || rows.length > expected.length + 1) {
@@ -615,7 +626,7 @@ class BackupService {
     Map<String, _ColumnSpec> expected,
   ) async {
     // 只接受已知表名，PRAGMA 不能带参数占位。
-    if (table != 'shops' && table != 'dishes') {
+    if (table != 'shops' && table != 'dishes' && table != 'shop_companions') {
       throw const BackupException(_msgSchema);
     }
     final rows = await db.rawQuery('PRAGMA table_info($table)');
@@ -651,6 +662,40 @@ class BackupService {
         row['to'] != 'id' ||
         row['on_delete'] != 'CASCADE') {
       throw const BackupException(_msgSchema);
+    }
+  }
+
+  static Future<void> _checkCompanionForeignKey(Database db) async {
+    final rows = await db.rawQuery('PRAGMA foreign_key_list(shop_companions)');
+    if (rows.length != 1) throw const BackupException(_msgSchema);
+    final row = rows.first;
+    if (row['table'] != 'shops' ||
+        row['from'] != 'shop_id' ||
+        row['to'] != 'id' ||
+        row['on_delete'] != 'CASCADE') {
+      throw const BackupException(_msgSchema);
+    }
+  }
+
+  /// 同席人名按应用层 [String.trim]（覆盖 Unicode 空白）核对：只含空白的名字、
+  /// 带首尾空白的名字、同一家店重复的名字都算畸形备份，预览阶段整包拒收，
+  /// 候选库不会落成现役库。正常录入与导出的人名已按同一口径归一化。
+  static Future<void> _checkCompanionNames(Database db) async {
+    final rows = await db.rawQuery(
+      'SELECT shop_id, name FROM shop_companions ORDER BY shop_id ASC, id ASC',
+    );
+    final seenByShop = <int, Set<String>>{};
+    for (final row in rows) {
+      final shopId = row['shop_id'];
+      final name = row['name'];
+      if (shopId is! int || name is! String) {
+        throw const BackupException(_msgSchema);
+      }
+      if (name.isEmpty || name != name.trim()) {
+        throw const BackupException(_msgSchema);
+      }
+      final seen = seenByShop.putIfAbsent(shopId, () => <String>{});
+      if (!seen.add(name)) throw const BackupException(_msgSchema);
     }
   }
 
@@ -1016,6 +1061,14 @@ class BackupService {
     'photo_path': _ColumnSpec('TEXT'),
     'created_at': _ColumnSpec('INTEGER', notNull: true),
   };
+
+  static const Map<String, _ColumnSpec> _companionColumns =
+      <String, _ColumnSpec>{
+        'id': _ColumnSpec('INTEGER', pk: true),
+        'shop_id': _ColumnSpec('INTEGER', notNull: true),
+        'name': _ColumnSpec('TEXT', notNull: true),
+        'created_at': _ColumnSpec('INTEGER', notNull: true),
+      };
 }
 
 enum _EntryKind { database, photosDir, photo }
