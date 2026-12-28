@@ -53,6 +53,7 @@ class Shop {
     this.tablePhotoPath,
     this.companions = const <String>[],
     this.dishes = const <Dish>[],
+    this.createdAt,
   });
 
   final int? id;
@@ -72,4 +73,7 @@ class Shop {
   /// 那天和谁吃的，去重保序；只留在这台手机里，不进席帖。
   final List<String> companions;
   final List<Dish> dishes;
+
+  /// 记录创建时的毫秒时间戳（只读投影）；旧库行或未落库对象可为空。
+  final int? createdAt;
 }

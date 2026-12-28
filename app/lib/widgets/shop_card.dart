@@ -14,6 +14,7 @@ class ShopCard extends StatelessWidget {
     required this.shop,
     required this.onEdit,
     required this.onDelete,
+    this.onXatie,
     this.distanceLabel,
     this.photoStore,
   });
@@ -21,6 +22,7 @@ class ShopCard extends StatelessWidget {
   final Shop shop;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final VoidCallback? onXatie;
   final String? distanceLabel;
   final DishPhotoStore? photoStore;
 
@@ -308,6 +310,22 @@ class ShopCard extends StatelessWidget {
                       label: const Text('编辑'),
                     ),
                     const SizedBox(width: 2),
+                    if (onXatie != null) ...<Widget>[
+                      TextButton.icon(
+                        key: ValueKey<String>('xatie-shop-${shop.id}'),
+                        onPressed: onXatie,
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppColors.primary,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        icon: const Icon(
+                          Icons.confirmation_number_outlined,
+                          size: 17,
+                        ),
+                        label: const Text('留一帖'),
+                      ),
+                      const SizedBox(width: 2),
+                    ],
                     TextButton.icon(
                       key: ValueKey<String>('delete-shop-${shop.id}'),
                       onPressed: onDelete,

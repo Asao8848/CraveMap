@@ -22,6 +22,7 @@ class MainActivity : FlutterActivity() {
     private var pendingSaveSource: File? = null
     private var copying = false
     private val ioExecutor = Executors.newSingleThreadExecutor()
+    private var xatieBridge: XatieBridge? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -33,6 +34,11 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        xatieBridge = XatieBridge(
+            this,
+            flutterEngine.dartExecutor.binaryMessenger,
+            cacheDir,
+        )
     }
 
     private fun isBusy(): Boolean = copying || pickResult != null || saveResult != null
@@ -96,6 +102,7 @@ class MainActivity : FlutterActivity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (xatieBridge?.onActivityResult(requestCode, resultCode) == true) return
         when (requestCode) {
             REQUEST_PICK -> {
                 val result = pickResult ?: return
@@ -185,6 +192,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        xatieBridge?.dispose()
+        xatieBridge = null
         ioExecutor.shutdownNow()
         super.onDestroy()
     }

@@ -9,6 +9,7 @@ import '../data/shop_repository.dart';
 import '../map/map_provider.dart';
 import '../widgets/shop_card.dart';
 import 'shop_form_page.dart';
+import 'xatie_preview_page.dart';
 
 /// 我的馋单：搜索、馋度和哪一类可以叠着筛，添加走底部导航中间的加号。
 class ShopListPage extends StatefulWidget {
@@ -181,6 +182,17 @@ class _ShopListPageState extends State<ShopListPage> {
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text('没删成：$error')));
     }
+  }
+
+  Future<void> _openXatie(Shop shop) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => XatiePreviewPage(
+          shop: shop,
+          photoStore: widget.photoStore,
+        ),
+      ),
+    );
   }
 
   void _clearFilters() {
@@ -516,6 +528,7 @@ class _ShopListPageState extends State<ShopListPage> {
                           photoStore: widget.photoStore,
                           onEdit: () => _openEditor(shop),
                           onDelete: () => _confirmDelete(shop),
+                          onXatie: () => _openXatie(shop),
                         ),
                       );
                     }, childCount: visible.length),

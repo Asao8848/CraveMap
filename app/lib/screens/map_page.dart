@@ -10,8 +10,9 @@ import '../map/map_provider.dart';
 import '../widgets/shop_card.dart';
 import '../widgets/verdict_widgets.dart';
 import 'shop_form_page.dart';
+import 'xatie_preview_page.dart';
 
-enum _ShopAction { edit, delete }
+enum _ShopAction { edit, delete, xatie }
 
 /// 首屏地图：上面是带标记的底图，下面是按距离从近到远排的附近记录。
 class MapPage extends StatefulWidget {
@@ -259,6 +260,8 @@ class _MapPageState extends State<MapPage> {
               onEdit: () => Navigator.of(sheetContext).pop(_ShopAction.edit),
               onDelete: () =>
                   Navigator.of(sheetContext).pop(_ShopAction.delete),
+              onXatie: () =>
+                  Navigator.of(sheetContext).pop(_ShopAction.xatie),
             ),
           ),
         ),
@@ -267,9 +270,22 @@ class _MapPageState extends State<MapPage> {
     if (!mounted || action == null) return;
     if (action == _ShopAction.edit) {
       await _openEditor(shop);
+    } else if (action == _ShopAction.xatie) {
+      await _openXatie(shop);
     } else {
       await _confirmDelete(shop);
     }
+  }
+
+  Future<void> _openXatie(Shop shop) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => XatiePreviewPage(
+          shop: shop,
+          photoStore: widget.photoStore,
+        ),
+      ),
+    );
   }
 
   Future<void> _openEditor(Shop shop) async {

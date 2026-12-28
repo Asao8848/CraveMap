@@ -433,6 +433,7 @@ class ShopRepository implements ShopStore {
       tablePhotoPath: row['table_photo_path'] as String?,
       companions: companions,
       dishes: dishes,
+      createdAt: row['created_at'] as int?,
     );
   }
 }

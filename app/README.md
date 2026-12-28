@@ -8,14 +8,15 @@ CraveMap 的 Android 工程（Dart 包名 `food_map`，应用 ID `com.linwan.foo
 |---|---|
 | `lib/main.dart` · `lib/onboarding_gate.dart` · `lib/app.dart` | 启动分流：读本机 Key，决定去首次引导还是主界面；再注入数据库、照片目录与地图 provider |
 | `lib/core/amap_key_store.dart` | 高德 Android Key 的本机存取（应用私有 SharedPreferences）与形状检查 |
-| `lib/core/theme.dart` | 暖纸色主题、霞鹜文楷与表单样式 |
+| `lib/core/theme.dart` | 暖纸色主题、界面字体与表单样式 |
 | `lib/data/` | 店铺／菜品／同席人模型、SQLite schema（v3）、仓库、照片落盘、备份包读写与替换（`backup_service.dart`）、本地库（`local_shop_store.dart`）；不依赖 UI，也不依赖地图 SDK |
 | `lib/widgets/` | 店铺卡、评价标记、底部导航等 |
-| `lib/screens/` | 首次引导、地图首屏、录入／编辑表单、全部馋单、设置页（`settings_page.dart`：导出／导入备份、更换 Key）等 |
+| `lib/screens/` | 首次引导、地图首屏、录入／编辑表单、全部馋单、设置页（`settings_page.dart`：导出／导入备份、更换 Key）、席帖预览页（`xatie_preview_page.dart`：存图／分享）等 |
+| `lib/xatie/` | 「席帖」卡面：颜色与版式真值（`xatie_tokens.dart`）、文案投影与文本收敛、字体加载、照片与纸纹、PNG 结构校验（`xatie_png.dart`／`xatie_zlib.dart`）、存图与分享编排（`xatie_service.dart`／`xatie_gallery.dart`） |
 | `lib/map/` | 自定义地图接口与 `amap_map2` 实现（隐私同意、定位、Marker、回传店 id） |
 | `third_party/amap_map2/` | 锁定的 `amap_map2 1.0.5` 插件；仅做 Gradle 适配，见 [PATCHES.md](third_party/amap_map2/PATCHES.md) |
-| `assets/fonts/` · `assets/branding/` | LXGW WenKai Regular 与 OFL 许可；应用图标母稿 |
-| `test/` | 仓储与 v3 迁移、同席人与筛选、页面、地图坐标／授权、照片、首次引导、备份校验与恢复、更换 Key、正式签名配置守卫等 148 条离线自动化测试 |
+| `assets/fonts/` · `assets/branding/` | LXGW WenKai Regular 与 Noto Serif SC（`NotoSerifSC-VF.ttf`，均随附 OFL 许可文本）；应用图标母稿 |
+| `test/` | 仓储与 v3 迁移、同席人与筛选、页面、地图坐标／授权、照片、首次引导、备份校验与恢复、更换 Key、正式签名配置守卫、席帖版式与渲染／PNG 校验／存图分享编排等 264 条离线自动化测试 |
 
 ## 自己的高德 Key：首装与更换
 
@@ -37,6 +38,17 @@ CraveMap 的 Android 工程（Dart 包名 `food_map`，应用 ID `com.linwan.foo
 - **导出**：设置页「导出备份」把数据库与照片目录打成 zip（含 `food_map.db` 与 `photos/`；v3 起数据库内含同席人表），经系统保存面板由用户选择存到哪里，应用没有独立分享入口。取消保存会提示「没保存，备份没导出。」且不留导出文件。备份不含高德 Key、隐私同意或其它偏好，全程不联网。
 - **导入**：设置页「从备份包导入」经系统文件选择器选中备份后，先在临时目录校验 zip 完整性与 CRC、数据库结构与完整性、外键和照片引用、路径是否越界等；通过后预览将导入的店／菜／照片数，用户确认「覆盖并导入」才替换当前记录。取消、校验失败或未确认都不动现有数据；替换前会把本机旧库留一份 `.bak`（再次导入时更新为那次替换前的旧库）。畸形、损坏或越界的包会给出明确提示。
 - **兼容**：Android 运行时由 sqflite 自动建的 `android_metadata` 表在导入校验中被精确容忍（结构、主键与行数都受限），其余未知、重复或畸形对象仍拒绝；旧包可导入。v3 备份额外校验收录的同席人表与索引，放行不同店的同名，拒收缺表／缺索引／缺列／类型错误／外键不对／孤儿行，以及只含空白、首尾带空白或同店重名的姓名；畸形 v3 备份整包拒收，现役数据与旧 `.bak` 不动。
+
+## 席帖（留一帖）
+
+- **入口**：店卡操作行的「留一帖」在「我的馋单」列表与地图点卡两处都通到同一个预览页；旧有操作不变。
+- **选图**：有可读的同席照用同席照（C），否则用录入顺序里第一张可读的菜品照（A），都没有就是纸纹竖排（B）。坏图、缺文件、0 字节、目录或非法路径都按没有照片处理，全部不可读时落 B，不崩不白屏。
+- **卡面**：1080×1440 竖版，颜色与版式以 `lib/xatie/xatie_tokens.dart` 为准。店名大字、日期 `YYYY.MM.DD`、按录入顺序的菜名、馋度印（还馋／解馋／对味／没对上口；没填或未知不盖印）、笔记第一句作引文、固定页脚「馋 CraveMap／席有余人」。没有笔记或没有菜名时对应区域整块不显；店名、菜名、引文过长时在界内收字号或省略，省略号计入实测宽度；emoji、ZWJ 组合、国旗、肤色、生僻字与超长英文串都不越界。卡面不印地址、人均、评分、排行，也不印同席人姓名。
+- **字体**：标题用随包的 Noto Serif SC（`assets/fonts/NotoSerifSC-VF.ttf`，`OFL-NotoSerifSC.txt` 随附并打进 APK），引文沿用霞鹜文楷；不打包专有字体。
+- **存图与分享**：进预览只准备卡面，不自动存、不自动发、不主动要权限。点「存图」在 Android 10 及以上经系统 MediaStore 写入图库，不申请宽泛存储权限；更低版本或系统不支持时给出中文提示，不假装成功。点「分享」只把生成的这一张 PNG 交给系统分享面板；取消不算失败，失败有中文提示可重试。临时文件只在应用缓存子目录，结束即清理。
+- **成品校验**：交给系统前，PNG 必须通过结构与解码校验——签名、逐块 CRC-32、IHDR 为 1080×1440 的 8 位 RGB 或 RGBA、IDAT 连续且解压长度精确、滤镜字节合法、RGBA 展开后 alpha 全为 255、IEND 后没有多余字节，zlib 流还必须恰好消费完。不合格的图在落盘前就被拒收并给出失败提示；同一目录的存图／分享串行执行，不互相踩临时文件。
+- **只读**：席帖只读本机数据库与 `photos/` 目录，不写库、不改 v3 schema 与迁移、不动原图、不碰偏好或高德 Key；没有新增第三方 pub 依赖。
+- **原生桥**：Android 侧 `XatieBridge.kt` 经 `MethodChannel('food_map/xatie')` 提供 `saveImage` / `shareImage`，FileProvider 只暴露生成的临时文件，不对外暴露原始照片目录。
 
 ## 本地运行
 
