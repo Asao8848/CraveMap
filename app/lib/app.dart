@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/location_cache.dart';
 import 'core/map_consent_store.dart';
+import 'core/recall_unlock_store.dart';
 import 'core/theme.dart';
 import 'data/backup_file_gateway.dart';
 import 'data/backup_service.dart';
@@ -21,6 +22,7 @@ class FoodMapApp extends StatelessWidget {
     this.backupService,
     this.fileGateway,
     this.onChangeKey,
+    this.recallUnlockStore,
   });
 
   final ShopStore store;
@@ -31,6 +33,7 @@ class FoodMapApp extends StatelessWidget {
   final BackupService? backupService;
   final BackupFileGateway? fileGateway;
   final Future<void> Function(String key)? onChangeKey;
+  final RecallUnlockStore? recallUnlockStore;
 
   @override
   Widget build(BuildContext context) {
@@ -47,6 +50,7 @@ class FoodMapApp extends StatelessWidget {
         backupService: backupService,
         fileGateway: fileGateway,
         onChangeKey: onChangeKey,
+        recallUnlockStore: recallUnlockStore,
       ),
     );
   }

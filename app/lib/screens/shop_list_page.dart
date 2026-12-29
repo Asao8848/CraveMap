@@ -23,6 +23,9 @@ class ShopListPage extends StatefulWidget {
     this.onChanged,
     this.onOpenSettings,
     this.reloadTick = 0,
+    this.recallUnlocked = false,
+    this.onOpenRecall,
+    this.onShopsLoaded,
   });
 
   final ShopStore store;
@@ -33,6 +36,9 @@ class ShopListPage extends StatefulWidget {
   final VoidCallback? onChanged;
   final VoidCallback? onOpenSettings;
   final int reloadTick;
+  final bool recallUnlocked;
+  final VoidCallback? onOpenRecall;
+  final ValueChanged<int?>? onShopsLoaded;
 
   @override
   State<ShopListPage> createState() => _ShopListPageState();
@@ -43,6 +49,7 @@ class _ShopListPageState extends State<ShopListPage> {
   List<Shop>? _shops;
   Object? _loadError;
   ShopFilters _filters = const ShopFilters();
+  int _reloadGeneration = 0;
 
   @override
   void initState() {
@@ -65,9 +72,10 @@ class _ShopListPageState extends State<ShopListPage> {
   }
 
   Future<void> _reload() async {
+    final generation = ++_reloadGeneration;
     try {
       final shops = await widget.store.getShops();
-      if (!mounted) return;
+      if (!mounted || generation != _reloadGeneration) return;
       var next = _filters;
       final categories = shopCategories(shops);
       final companions = shopCompanions(shops);
@@ -85,8 +93,9 @@ class _ShopListPageState extends State<ShopListPage> {
         _loadError = null;
         _filters = next;
       });
+      widget.onShopsLoaded?.call(shops.length);
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _reloadGeneration) return;
       if (_shops == null) {
         setState(() => _loadError = error);
       } else {
@@ -94,6 +103,7 @@ class _ShopListPageState extends State<ShopListPage> {
           ..hideCurrentSnackBar()
           ..showSnackBar(SnackBar(content: Text('刷新没成：$error')));
       }
+      widget.onShopsLoaded?.call(null);
     }
   }
 
@@ -462,6 +472,42 @@ class _ShopListPageState extends State<ShopListPage> {
                             style: textTheme.headlineLarge,
                           ),
                         ),
+                        if (widget.recallUnlocked &&
+                            widget.onOpenRecall != null)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 4, right: 2),
+                            child: Material(
+                              key: const ValueKey<String>(
+                                'recall-entry-button',
+                              ),
+                              color: AppColors.warmWash,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                side: const BorderSide(
+                                  color: AppColors.primary,
+                                  width: 1.2,
+                                ),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: widget.onOpenRecall,
+                                child: const Padding(
+                                  padding: EdgeInsets.fromLTRB(11, 5, 9, 6),
+                                  child: Text(
+                                    '回味',
+                                    style: TextStyle(
+                                      fontFamily: kDisplayFont,
+                                      fontSize: 16,
+                                      height: 1.25,
+                                      fontWeight: FontWeight.w600,
+                                      letterSpacing: 1.5,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         if (widget.onOpenSettings != null)
                           IconButton(
                             key: const ValueKey<String>('open-settings'),

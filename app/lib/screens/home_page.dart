@@ -1,14 +1,19 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/location_cache.dart';
 import '../core/map_consent_store.dart';
+import '../core/recall_unlock_store.dart';
 import '../core/theme.dart';
 import '../data/backup_file_gateway.dart';
 import '../data/backup_service.dart';
 import '../data/dish_photo_store.dart';
+import '../data/models.dart';
 import '../data/shop_repository.dart';
 import '../map/map_provider.dart';
 import 'map_page.dart';
+import 'recall_page.dart';
 import 'settings_page.dart';
 import 'shop_form_page.dart';
 import 'shop_list_page.dart';
@@ -27,6 +32,7 @@ class HomePage extends StatefulWidget {
     this.backupService,
     this.fileGateway,
     this.onChangeKey,
+    this.recallUnlockStore,
   });
 
   final ShopStore store;
@@ -37,6 +43,7 @@ class HomePage extends StatefulWidget {
   final BackupService? backupService;
   final BackupFileGateway? fileGateway;
   final Future<void> Function(String key)? onChangeKey;
+  final RecallUnlockStore? recallUnlockStore;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -48,13 +55,77 @@ class _HomePageState extends State<HomePage> {
   bool? _mapConsent;
   bool _askedThisLaunch = false;
   int _dataVersion = 0;
+  late final RecallUnlockStore _unlockStore;
+  late final Future<void> _initialUnlockLoad;
+  bool _unlocked = false;
+  bool _unlockPrompted = false;
+  Future<bool>? _unlockWriteFuture;
+  Completer<int?>? _manualRefreshCompleter;
 
   @override
   void initState() {
     super.initState();
+    _unlockStore = widget.recallUnlockStore ?? MemoryRecallUnlockStore();
+    _initialUnlockLoad = _loadInitialUnlock();
     if (widget.mapProvider != null) {
       _loadConsent();
     }
+  }
+
+  Future<void> _loadInitialUnlock() async {
+    bool saved;
+    try {
+      saved = await _unlockStore.readUnlocked();
+    } catch (_) {
+      saved = false;
+    }
+    if (!saved || !mounted) return;
+    setState(() => _unlocked = true);
+  }
+
+  /// 唯一的写入口。同一时刻只发一次写请求，失败不置真，下一次列表加载可重试。
+  Future<bool> _writeUnlockedOnce() {
+    if (_unlocked) return Future<bool>.value(true);
+    final pending = _unlockWriteFuture;
+    if (pending != null) return pending;
+    final future = _writeUnlockedWorker();
+    _unlockWriteFuture = future;
+    future.whenComplete(() {
+      if (identical(_unlockWriteFuture, future)) _unlockWriteFuture = null;
+    });
+    return future;
+  }
+
+  Future<bool> _writeUnlockedWorker() async {
+    bool written;
+    try {
+      written = await _unlockStore.writeUnlocked(true);
+    } catch (_) {
+      written = false;
+    }
+    if (!written) return false;
+    if (mounted) {
+      setState(() => _unlocked = true);
+    } else {
+      _unlocked = true;
+    }
+    return true;
+  }
+
+  void _onShopsLoaded(int? count) {
+    final manual = _manualRefreshCompleter;
+    if (manual != null && !manual.isCompleted) {
+      _manualRefreshCompleter = null;
+      manual.complete(count);
+      return;
+    }
+    unawaited(_unlockSilentlyIfNeeded(count));
+  }
+
+  Future<void> _unlockSilentlyIfNeeded(int? count) async {
+    await _initialUnlockLoad;
+    if (!mounted || _unlocked || count == null || count < 10) return;
+    await _writeUnlockedOnce();
   }
 
   Future<void> _loadConsent() async {
@@ -180,6 +251,27 @@ class _HomePageState extends State<HomePage> {
     cache.clear();
     cache.clearLiveImages();
     if (mounted) setState(() => _dataVersion++);
+    unawaited(_reconcileUnlockAfterRestore());
+  }
+
+  /// 导入替换成功后重新按新库计数；已解锁的永不回退，未解锁且够十家只静默置位。
+  Future<void> _reconcileUnlockAfterRestore() async {
+    await _initialUnlockLoad;
+    if (!mounted || _unlocked) return;
+    List<Shop> shops;
+    try {
+      shops = await widget.store.getShops();
+    } catch (_) {
+      return;
+    }
+    if (!mounted || _unlocked || shops.length < 10) return;
+    await _writeUnlockedOnce();
+  }
+
+  void _showSavedSnack() {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('记下了。')));
   }
 
   Future<void> _openCreate() async {
@@ -194,10 +286,98 @@ class _HomePageState extends State<HomePage> {
       ),
     );
     if (saved != true || !mounted) return;
+    await _initialUnlockLoad;
+    if (!mounted) return;
+    if (_unlocked) {
+      setState(() => _dataVersion++);
+      _showSavedSnack();
+      return;
+    }
+
+    // 落盘之前先让原页拿到最新全量计数。这一轮刷新只回报数量，不自行重试写。
+    final refreshed = Completer<int?>();
+    _manualRefreshCompleter = refreshed;
     setState(() => _dataVersion++);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('记下了。')));
+    _showSavedSnack();
+    final count = await refreshed.future;
+    if (!mounted || count == null || count < 10) return;
+    final written = await _writeUnlockedOnce();
+    if (!mounted || !written || _unlockPrompted) return;
+    await _showUnlockDialog();
+  }
+
+  Future<void> _showUnlockDialog() async {
+    _unlockPrompted = true;
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) => AlertDialog(
+        key: const ValueKey<String>('recall-unlock-dialog'),
+        backgroundColor: AppColors.card,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(26),
+        ),
+        title: Text(
+          '回味，开了',
+          style: Theme.of(dialogContext).textTheme.titleLarge,
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              '攒满十家，吃过的那些顿，就能回头翻了。',
+              style: Theme.of(dialogContext).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 10),
+            Text(
+              '以后想翻，去「全部」页右上角，点「回味」。',
+              style: Theme.of(dialogContext).textTheme.bodyMedium,
+            ),
+          ],
+        ),
+        actionsPadding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+        actions: <Widget>[
+          TextButton(
+            key: const ValueKey<String>('recall-unlock-know'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.textSecondary,
+            ),
+            child: const Text('知道了'),
+          ),
+          FilledButton(
+            key: const ValueKey<String>('recall-unlock-go'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 20,
+                vertical: 12,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+            child: const Text('去翻翻'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || go != true) return;
+    await _openRecall();
+  }
+
+  Future<void> _openRecall() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => RecallPage(
+          store: widget.store,
+          photoStore: widget.photoStore,
+        ),
+      ),
+    );
   }
 
   Widget _buildMapArea() {
@@ -262,6 +442,9 @@ class _HomePageState extends State<HomePage> {
             onChanged: _notifyDataChanged,
             reloadTick: _dataVersion,
             onOpenSettings: _hasSettings ? _openSettings : null,
+            recallUnlocked: _unlocked,
+            onOpenRecall: _openRecall,
+            onShopsLoaded: _onShopsLoaded,
           ),
         ],
       ),

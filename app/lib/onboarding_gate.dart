@@ -4,6 +4,7 @@ import 'app.dart';
 import 'core/amap_key_store.dart';
 import 'core/location_cache.dart';
 import 'core/map_consent_store.dart';
+import 'core/recall_unlock_store.dart';
 import 'core/theme.dart';
 import 'data/backup_file_gateway.dart';
 import 'data/backup_service.dart';
@@ -28,6 +29,7 @@ class AmapOnboardingGate extends StatefulWidget {
     this.photoStore,
     this.backupService,
     this.fileGateway,
+    this.recallUnlockStore,
   });
 
   final ShopStore store;
@@ -38,6 +40,7 @@ class AmapOnboardingGate extends StatefulWidget {
   final DishPhotoStore? photoStore;
   final BackupService? backupService;
   final BackupFileGateway? fileGateway;
+  final RecallUnlockStore? recallUnlockStore;
 
   @override
   State<AmapOnboardingGate> createState() => _AmapOnboardingGateState();
@@ -129,6 +132,7 @@ class _AmapOnboardingGateState extends State<AmapOnboardingGate> {
       backupService: widget.backupService,
       fileGateway: widget.fileGateway,
       onChangeKey: _changeKey,
+      recallUnlockStore: widget.recallUnlockStore,
     );
   }
 }
