@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/location_cache.dart';
 import '../core/map_consent_store.dart';
+import '../core/recall_motion.dart';
 import '../core/recall_unlock_store.dart';
 import '../core/theme.dart';
 import '../data/backup_file_gateway.dart';
@@ -14,6 +15,7 @@ import '../data/shop_repository.dart';
 import '../map/map_provider.dart';
 import 'map_page.dart';
 import 'recall_page.dart';
+import 'recall_unlock_dialog.dart';
 import 'settings_page.dart';
 import 'shop_form_page.dart';
 import 'shop_list_page.dart';
@@ -33,6 +35,7 @@ class HomePage extends StatefulWidget {
     this.fileGateway,
     this.onChangeKey,
     this.recallUnlockStore,
+    this.motion,
   });
 
   final ShopStore store;
@@ -44,6 +47,7 @@ class HomePage extends StatefulWidget {
   final BackupFileGateway? fileGateway;
   final Future<void> Function(String key)? onChangeKey;
   final RecallUnlockStore? recallUnlockStore;
+  final RecallMotion? motion;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -61,6 +65,8 @@ class _HomePageState extends State<HomePage> {
   bool _unlockPrompted = false;
   Future<bool>? _unlockWriteFuture;
   Completer<int?>? _manualRefreshCompleter;
+  bool _recallOpening = false;
+  Offset? _lastRecallOrigin;
 
   @override
   void initState() {
@@ -310,74 +316,47 @@ class _HomePageState extends State<HomePage> {
     _unlockPrompted = true;
     final go = await showDialog<bool>(
       context: context,
-      builder: (BuildContext dialogContext) => AlertDialog(
-        key: const ValueKey<String>('recall-unlock-dialog'),
-        backgroundColor: AppColors.card,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(26),
-        ),
-        title: Text(
-          '回味，开了',
-          style: Theme.of(dialogContext).textTheme.titleLarge,
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(
-              '攒满十家，吃过的那些顿，就能回头翻了。',
-              style: Theme.of(dialogContext).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 10),
-            Text(
-              '以后想翻，去「全部」页右上角，点「回味」。',
-              style: Theme.of(dialogContext).textTheme.bodyMedium,
-            ),
-          ],
-        ),
-        actionsPadding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
-        actions: <Widget>[
-          TextButton(
-            key: const ValueKey<String>('recall-unlock-know'),
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            style: TextButton.styleFrom(
-              foregroundColor: AppColors.textSecondary,
-            ),
-            child: const Text('知道了'),
-          ),
-          FilledButton(
-            key: const ValueKey<String>('recall-unlock-go'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(
-                horizontal: 20,
-                vertical: 12,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
-            child: const Text('去翻翻'),
-          ),
-        ],
+      barrierColor: Colors.transparent,
+      useSafeArea: false,
+      builder: (BuildContext dialogContext) => RecallUnlockDialog(
+        motion: widget.motion ?? RecallMotion.resolve(dialogContext),
       ),
     );
     if (!mounted || go != true) return;
     await _openRecall();
   }
 
+  void _openRecallFrom(Offset origin) {
+    _lastRecallOrigin = origin;
+    unawaited(_openRecall());
+  }
+
+  /// 没有入口坐标（从解锁弹窗直接进来）时，暖墨从标题区晕开。
+  Offset _dialogRecallOrigin() {
+    final Size size = MediaQuery.sizeOf(context);
+    return Offset(size.width * 0.5, size.height * 0.22);
+  }
+
   Future<void> _openRecall() async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => RecallPage(
-          store: widget.store,
-          photoStore: widget.photoStore,
-        ),
+    if (_recallOpening) return;
+    _recallOpening = true;
+    final Offset origin = _lastRecallOrigin ?? _dialogRecallOrigin();
+    final RecallMotion motion = widget.motion ?? RecallMotion.resolve(context);
+    final Route<void> route = _RecallRoute(
+      motion: motion,
+      builder: (_) => RecallPage(
+        store: widget.store,
+        photoStore: widget.photoStore,
+        origin: origin,
+        motion: motion,
       ),
     );
+    try {
+      await Navigator.of(context).push<void>(route);
+    } finally {
+      _recallOpening = false;
+      _lastRecallOrigin = null;
+    }
   }
 
   Widget _buildMapArea() {
@@ -444,6 +423,7 @@ class _HomePageState extends State<HomePage> {
             onOpenSettings: _hasSettings ? _openSettings : null,
             recallUnlocked: _unlocked,
             onOpenRecall: _openRecall,
+            onOpenRecallAt: _openRecallFrom,
             onShopsLoaded: _onShopsLoaded,
           ),
         ],
@@ -457,6 +437,57 @@ class _HomePageState extends State<HomePage> {
       ),
     );
   }
+}
+
+/// 回味页的路由。入场交给页内暖墨自己播，路由只管进出这一层。
+///
+/// 不继承 [PageRoute]：HeroController 会把首帧的 PageRoute 压成 offstage 去量
+/// Hero 落点，回味页第一帧就得是能看见的真页面。
+class _RecallRoute extends ModalRoute<void> {
+  _RecallRoute({required this.motion, required this.builder});
+
+  final RecallMotion motion;
+  final WidgetBuilder builder;
+
+  @override
+  Duration get transitionDuration =>
+      motion.enabled ? const Duration(milliseconds: 300) : Duration.zero;
+
+  @override
+  Duration get reverseTransitionDuration =>
+      motion.enabled ? const Duration(milliseconds: 300) : Duration.zero;
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  bool get barrierDismissible => false;
+
+  @override
+  bool get opaque => true;
+
+  @override
+  String? get barrierLabel => null;
+
+  @override
+  bool get maintainState => true;
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) =>
+      builder(context);
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) =>
+      child;
 }
 
 class _HomeNavBar extends StatelessWidget {

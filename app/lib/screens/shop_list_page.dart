@@ -25,6 +25,7 @@ class ShopListPage extends StatefulWidget {
     this.reloadTick = 0,
     this.recallUnlocked = false,
     this.onOpenRecall,
+    this.onOpenRecallAt,
     this.onShopsLoaded,
   });
 
@@ -38,6 +39,7 @@ class ShopListPage extends StatefulWidget {
   final int reloadTick;
   final bool recallUnlocked;
   final VoidCallback? onOpenRecall;
+  final ValueChanged<Offset>? onOpenRecallAt;
   final ValueChanged<int?>? onShopsLoaded;
 
   @override
@@ -473,35 +475,54 @@ class _ShopListPageState extends State<ShopListPage> {
                           ),
                         ),
                         if (widget.recallUnlocked &&
-                            widget.onOpenRecall != null)
+                            (widget.onOpenRecall != null ||
+                                widget.onOpenRecallAt != null))
                           Padding(
                             padding: const EdgeInsets.only(left: 4, right: 2),
-                            child: Material(
-                              key: const ValueKey<String>(
-                                'recall-entry-button',
-                              ),
-                              color: AppColors.warmWash,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                                side: const BorderSide(
-                                  color: AppColors.primary,
-                                  width: 1.2,
+                            child: Builder(
+                              builder: (BuildContext entryContext) => Material(
+                                key: const ValueKey<String>(
+                                  'recall-entry-button',
                                 ),
-                              ),
-                              clipBehavior: Clip.antiAlias,
-                              child: InkWell(
-                                onTap: widget.onOpenRecall,
-                                child: const Padding(
-                                  padding: EdgeInsets.fromLTRB(11, 5, 9, 6),
-                                  child: Text(
-                                    '回味',
-                                    style: TextStyle(
-                                      fontFamily: kDisplayFont,
-                                      fontSize: 16,
-                                      height: 1.25,
-                                      fontWeight: FontWeight.w600,
-                                      letterSpacing: 1.5,
-                                      color: AppColors.primary,
+                                color: AppColors.warmWash,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                  side: const BorderSide(
+                                    color: AppColors.primary,
+                                    width: 1.2,
+                                  ),
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: InkWell(
+                                  onTap: () {
+                                    final RenderObject? box =
+                                        entryContext.findRenderObject();
+                                    Offset? pos;
+                                    if (box is RenderBox && box.hasSize) {
+                                      pos = box.localToGlobal(
+                                        box.size.center(Offset.zero),
+                                      );
+                                    }
+                                    final ValueChanged<Offset>? at =
+                                        widget.onOpenRecallAt;
+                                    if (at != null && pos != null) {
+                                      at(pos);
+                                    } else {
+                                      widget.onOpenRecall?.call();
+                                    }
+                                  },
+                                  child: const Padding(
+                                    padding: EdgeInsets.fromLTRB(11, 5, 9, 6),
+                                    child: Text(
+                                      '回味',
+                                      style: TextStyle(
+                                        fontFamily: kDisplayFont,
+                                        fontSize: 16,
+                                        height: 1.25,
+                                        fontWeight: FontWeight.w600,
+                                        letterSpacing: 1.5,
+                                        color: AppColors.primary,
+                                      ),
                                     ),
                                   ),
                                 ),

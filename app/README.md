@@ -11,13 +11,14 @@ CraveMap 的 Android 工程（Dart 包名 `food_map`，应用 ID `com.linwan.foo
 | `lib/core/theme.dart` | 暖纸色主题、界面字体与表单样式 |
 | `lib/data/` | 店铺／菜品／同席人模型、SQLite schema（v3）、仓库、照片落盘、备份包读写与替换（`backup_service.dart`）、本地库（`local_shop_store.dart`）；不依赖 UI，也不依赖地图 SDK |
 | `lib/widgets/` | 店铺卡、评价标记、底部导航等 |
-| `lib/screens/` | 首次引导、地图首屏、录入／编辑表单、全部馋单、设置页（`settings_page.dart`：导出／导入备份、更换 Key）、席帖预览页（`xatie_preview_page.dart`：存图／分享）、回味页（`recall_page.dart`：一次翻一家旧店）等 |
+| `lib/screens/` | 首次引导、地图首屏、录入／编辑表单、全部馋单、设置页（`settings_page.dart`：导出／导入备份、更换 Key）、席帖预览页（`xatie_preview_page.dart`：存图／分享）、回味页（`recall_page.dart`：一次翻一家旧店）、十印成册解锁弹窗（`recall_unlock_dialog.dart`）等 |
 | `lib/core/recall_unlock_store.dart` | 「回味」解锁标记的本机偏好读写（`recall_unlocked_v1`） |
+| `lib/core/recall_motion.dart` · `lib/core/recall_palette.dart` | 回味页与解锁弹窗的动效时长、曲线与暖墨色板 |
 | `lib/xatie/` | 「席帖」卡面：颜色与版式真值（`xatie_tokens.dart`）、文案投影与文本收敛、字体加载、照片与纸纹、PNG 结构校验（`xatie_png.dart`／`xatie_zlib.dart`）、存图与分享编排（`xatie_service.dart`／`xatie_gallery.dart`） |
 | `lib/map/` | 自定义地图接口与 `amap_map2` 实现（隐私同意、定位、Marker、回传店 id） |
 | `third_party/amap_map2/` | 锁定的 `amap_map2 1.0.5` 插件；仅做 Gradle 适配，见 [PATCHES.md](third_party/amap_map2/PATCHES.md) |
 | `assets/fonts/` · `assets/branding/` | LXGW WenKai Regular 与 Noto Serif SC（`NotoSerifSC-VF.ttf`，均随附 OFL 许可文本）；应用图标母稿 |
-| `test/` | 仓储与 v3 迁移、同席人与筛选、页面、地图坐标／授权、照片、首次引导、备份校验与恢复、更换 Key、正式签名配置守卫、席帖版式与渲染／PNG 校验／存图分享编排、回味解锁与翻页／只读边界等 309 条离线自动化测试 |
+| `test/` | 仓储与 v3 迁移、同席人与筛选、页面、地图坐标／授权、照片、首次引导、备份校验与恢复、更换 Key、正式签名配置守卫、席帖版式与渲染／PNG 校验／存图分享编排、回味解锁与翻页／只读边界／入场与弹窗表现层等 332 条离线自动化测试 |
 
 ## 自己的高德 Key：首装与更换
 
@@ -56,6 +57,7 @@ CraveMap 的 Android 工程（Dart 包名 `food_map`，应用 ID `com.linwan.foo
 - **解锁门槛**：按全部店数算满 10 家，不按筛选后的店数或记录条数。默认关闭，标记写在应用私有 `SharedPreferences`（key `recall_unlocked_v1`）。列表加载或导入后看到完整库满 10 家，静默置位；手动新建跨过第 10 家时，先置位并刷新列表，再弹一次「回味，开了」。写入失败不弹、不置真、不崩，留待下次常规加载重试。解锁后不回退：删到 10 家以下甚至删空，入口仍在，也不再弹窗。
 - **入口**：解锁后「全部」页页头齿轮左侧出现「回味」；未解锁时不渲染。不占底栏，不上地图首屏。
 - **回味页**：一次翻一家旧店，只读库里的真实记录——同席照、店名、日期 `YYYY.MM.DD`、馋度、笔记全文、同席人、菜品原序及每张菜照与自己的馋度和笔记；较长内容可以滚。随机只从当前库抽，换一家剔除刚看过的那家；单店不会翻丢，两店交替，删店不残留；空池给空态，读取失败可重试。
+- **表现层（v0.7.0）**：回味页改用旧饭笺纸页，每次进入从入口小签处晕开暖墨（约 520ms），「再翻一个」取实底主按钮样式、「留一帖」取描边次按钮样式，馋度用朱砂／橄榄小印，无可读照片时走题签。十家解锁弹窗保留眉题「十家，攒满了」，十印成册约 1 秒，按钮约 1 秒后就绪，整个生命周期只播一次。系统开启「减弱动态」时直达终态；不加音效、彩带、金币或倒计时。
 - **照片与同席**：坏图、缺文件、越界路径一律按无图；同席人只在回味页只读显示，去重保序，不印在席帖、不进弹窗与日志。
 - **留一帖**：进入既有席帖预览当前这一家，不自动存、不自动发；席帖渲染与存图分享链路不变。
 - **边界**：不升库（schema 仍 v3）、不改备份格式、解锁标记不进导出包、不新增 pub 依赖、不改原生层与平台通道、不联网。
